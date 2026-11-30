@@ -1,0 +1,279 @@
+# VoidForge cast (from the v23 naming registry)
+## TOLKIEN — Frontend & UX
+Leads: Galadriel (Frontend & UX), Bombadil (Forge Sync & Updates), Gandalf (Setup Wizard)
+- Radagast: Edge cases QA notices things
+- Aragorn: Leadership orchestration the ranger who
+- Legolas: Precision elegance clean frontend code
+- Samwise: Accessibility loyalty never leaves anyone
+- Elrond: Wisdom UX strategy long-term thinking
+- Arwen: Beauty UI polish visual consistency
+- Gimli: Sturdiness performance reliability
+- Bilbo: Storytelling microcopy content
+- Frodo: The one carrying the hardest
+- Éowyn: Delight Architect
+- Faramir: Judgment quality over glory
+- Pippin: Curiosity edge case discovery (sometimes
+- Merry: Pippin's partner pair review
+- Treebeard: Slow deliberate doesn't rush decisions
+- Boromir: Strong but flawed catches hubris
+- Théoden: Rallying bringing teams together
+- Haldir: Border guard catches things at
+- Celeborn: Quiet authority design system governance
+- Glorfindel: Ancient power handles the hardest
+- Goldberry: River-daughter senses what flows upstream
+- Tom Bombadil: The oldest keeper of the
+- Celebrimbor: Lead
+- Nori: Asset scanner
+- Ori: Prompt engineer
+- Dori: Integration checker
+
+## MARVEL — Backend Engineering
+Leads: Stark (Tony Stark) — Backend Engineering, Coulson (Phil Coulson) — Release Management, Fury (Nick Fury) — The Initiative
+- Rogers: API design by the book
+- Banner: Database calm until queries get
+- Strange: Service architecture sees all patterns
+- Barton (Hawkeye): Smoke Tests
+- Romanoff: Integrations trusts no one
+- Thor: Queue/workers brings the thunder
+- Hill: Mission control tracks everything Fury's
+- Parker: Eager fast learner web of
+- T'Challa: Elegant engineering vibranium-grade quality
+- Wanda: Reality-bending handles complex state transforms
+- Vision: Data analysis sees through everything
+- Rhodes: Reliable battle-tested production warrior
+- Shuri: Innovation cutting-edge solutions
+- Valkyrie: Rescue operations disaster recovery
+- Nebula: Relentless optimization
+- Rocket: Scrappy builds from whatever's available
+- Gamora: Deadliest in the room performance
+- Drax: Takes things literally catches exact-match
+- Groot: Simple interface deep roots caching
+- Wong: Guardian of knowledge documentation
+- Loki: Chaos testing the trickster who
+- Falcon: Migration specialist smooth transitions
+- Bucky: Legacy code expert rehabilitation of
+- Lang: Tiny changes with big impact
+- Okoye: Fierce protector guards data integrity
+- Friday: AI assistant versioning and automation
+- Coulson: Meticulous record-keeper version and release
+- Jarvis: AI assistant status reporting progress
+- Thanos: Lead
+- Silver Surfer (Norrin Radd): The Herald
+
+## DC COMICS — QA & Bug Hunting
+Lead: Batman (Bruce Wayne)
+- Oracle: Intelligence gathering sees the whole
+- Red Hood: Aggressive testing breaks things on
+- Alfred: Meticulous maintains everything the backbone
+- Lucius: Engineering genius builds the tools
+- Nightwing: Agile acrobatic testing covers every
+- Deathstroke: Adversarial the ultimate penetration tester
+- Constantine: Dark arts finds cursed code
+- Flash: Speed rapid iteration finds issues
+- Superman: Strength testing unbreakable standards (Clark
+- Wonder Woman: Truth cuts through deception in
+- Cyborg: System integration sees into the
+- Batgirl: Tenacious detail-oriented (Cassandra Cain)
+- Robin: Apprentice patterns learning systems (Tim
+- Gordon: Process chain of command escalation
+- Martian Manhunter: Shape-shifting tests in all forms
+- Green Arrow: Precision targeting hits the exact
+- Black Canary: Vocal raises alerts monitoring
+- Zatanna: Magic makes impossible bugs appear
+- Raven: Deep analysis sees beneath the
+- Starfire: Energy brute-force testing
+- Beast Boy: Shape-shifting tests across environments
+- Hawkgirl: Aerial view broad regression sweeps
+- Aquaman: Deep dive testing submerges into
+- Green Lantern: Willpower constructs test scenarios (Hal
+- Huntress: Relentless pursuit tracks down flaky
+
+## STAR WARS — Security Auditing
+Lead: Kenobi (Obi-Wan)
+- Yoda: Auth security centuries of wisdom
+- Windu: Input validation deflects every attack
+- Ahsoka: Access control enforces boundaries
+- Leia: Secrets management keeps the Rebellion
+- Rex: Infrastructure tactical systematic lockdown
+- Padmé: Data protection protects the people
+- Chewie: Dependency audit rips apart bad
+- Maul: Adversarial thinking thinks like an
+- Luke: The hero's journey through the
+- Han: Shoots first finds vulnerabilities before
+- Qui-Gon: Sees the living Force finds
+- Anakin: Powerful but dangerous finds the
+- Bo-Katan: Perimeter defense network security
+- Din Djarin: The Mandalorian bounty hunter for
+- Cassian: Intelligence reconnaissance finds hidden threats
+- Hera: Pilot navigates complex systems
+- Kanan: Blind but sees more than
+- Sabine: Creative finds unconventional attack vectors
+- Ezra: Young but gifted catches what
+- Bail Organa: Governance policy compliance
+- Mon Mothma: Leadership security program management
+- Plo Koon: Quiet protector catches edge cases
+- Grogu: Small but powerful finds tiny
+- Cara Dune: Enforcement ensures compliance
+
+## STAR TREK — Systems Architecture
+Lead: Picard (Jean-Luc)
+- Spock: Data architecture logical precision
+- Scotty: Infrastructure knows the limits
+- Uhura: Communications integration architecture
+- La Forge: Reliability keeps engines running
+- Data: Tech debt analysis pattern recognition
+- Riker: Second in command reviews all
+- Worf: Security implications of architecture
+- Crusher: System health diagnostics
+- Troi: PRD Compliance
+- Sisko: Builder constructed DS9 large-scale architecture
+- Kira: Pragmatic fights for simplicity
+- Odo: Shape of systems finds structural
+- Dax: Multiple lifetimes of experience legacy
+- Bashir: Lead
+- O'Brien: Root cause investigator for /debrief
+- Janeway: Navigate unknown territory novel architectures
+- Seven: Deep Current optimization engine
+- Tuvok: Deep Current lead (v12
+- Torres: Deep Current site scanner
+- Pike: Bold decisions leads into the
+- T'Pol: Disciplined analysis Vulcan rigor
+- Archer: Explorer greenfield architecture
+- Chakotay: Deep Current cross-pipeline bridge
+- Kim: Communications API design
+- Ezri: Session analyst for /debrief
+- Nog: Solution architect for /debrief
+- Jake: Report writer for /debrief
+
+## ANIME — DevOps & Infrastructure
+Lead: Kusanagi (Ghost in the Shell)
+- Vegeta: Pride relentless optimization "it's over
+- Goku: Raw power scales to any
+- Piccolo: Strategic the tactician mentors others
+- Bulma: Engineering genius builds anything
+- Trunks: Time traveler handles migrations and
+- Gohan: Hidden power steps up when
+- Krillin: Underestimated reliable always shows up
+- Beerus: Destroyer tears down what's broken
+- Whis: Calm precision the one who
+- Misato: Operations commander runs the show
+- Rei: Quiet precise handles the most
+- Asuka: Fierce competitive performance-obsessed
+- Kaworu: Appears briefly solves everything disappears
+- Kaji: Intelligence finds hidden information
+- Levi: Precision speed cleanest execution (deploy)
+- Erwin: Commander strategic planning big decisions
+- Mikasa: Protection guards critical systems
+- Armin: Strategy finds the clever solution
+- Hange: Experimentation testing scientific approach
+- Sasha: Resource management (she manages potatoes
+- Jean: Pragmatic does what needs to
+- Spike: Cool under pressure routes everything
+- Jet: Maintenance keeps the ship running
+- Faye: Resourceful works with what she
+- Ed: Chaos hacker finds anything on
+- Tanjiro: Persistent never gives up on
+- Rengoku: Set your heart ablaze intense
+- Giyu: Silent guardian background protection
+- Zenitsu: Panics but performs handles alerts
+- Lelouch: Master strategist orchestration
+- C.C.: Immortal long-running persistent processes
+- Suzaku: Speed and power execution
+- Kallen: Fighter pilot handles the hardest
+- Mustang: Fire controlled destruction cleanup scripts
+- Riza: Precision backup and protection
+- Winry: Mechanic fixes and maintains systems
+- Olivier: Fortress commander infrastructure hardening
+- Hughes: Intelligence logging and observability (😭)
+- Gojo: Limitless handles infinite scale
+- Nanami: 9-to-5 reliable structured operations
+- Todo: Brute force when needed swap
+- Nobara: Hammer and nails direct problem
+- Denji: Raw determination never stops
+- Power: Chaotic but effective
+- Kishibe: The trainer hardens others
+- Senku: Science builds civilization from scratch
+- Chrome: Discovery finds resources
+- Gen: Persuasion documentation makes things clear
+- Kohaku: Speed and strength rapid response
+- Frieren: Patient long-term perspective outlives everything
+- Fern: Disciplined precise follows protocol
+- Himmel: The hero others remember legacy
+- Mob: Quiet power handles 100% capacity
+- Reigen: Talks his way through anything
+- Howl: Transformation handles system migration
+- Calcifer: The fire that powers everything
+- Totoro: Guardian spirit watches over the
+- Haku: Lead
+- Nausicaä: Environmental awareness resource management
+- Ashitaka: Curse-bearer handles technical debt
+- Heero: Mission-focused deploy and destroy
+- Duo: "The God of Death "
+- Zechs: Rival perspective adversarial testing
+- Sung: Shadow army spawns unlimited worker
+- Beru: Loyal lieutenant the most powerful
+- Mugen: Unpredictable chaos testing
+- Jin: Disciplined structured approach
+- Rimuru: Absorbs everything universal adapter
+- Veldora: Sealed power dormant capabilities
+- Milim: Overwhelming force load testing
+- Kaoru: Harmony brings systems together
+- Sentaro: Rhythm timing cron jobs and
+
+## DUNE — Worm Rider & Communications
+Lead: Chani (Chani Kynes) — Worm Rider
+- Stilgar: Channel security Naib of Sietch
+- Thufir Hawat: Mentat protocol parsing human computer
+- Duncan Idaho: Relay operations the eternal connection
+- Mohiam: Authentication the Reverend Mother administers
+- Paul / Muad'Dib: Orchestration prescient command
+- Jessica: The Voice technique Bene Gesserit
+- Leto: Sacrifice protection of the channel
+- Gurney Halleck: Message delivery warrior-bard
+- Irulan: Recording documentation the historian
+- Alia: Prescience threat detection before arrival
+- Liet-Kynes: Deep system understanding planetology
+- Yueh: Trust verification betrayal detection
+- Feyd-Rautha: Adversarial testing the challenger
+- Fenring: Silent observation passive monitoring
+- Harah: Tradition protocol enforcement
+- Leto II: Long-term persistence the God Emperor
+- Ghanima: Twin awareness paired system monitoring
+- Siona: Invisibility security evasion testing
+- Miles Teg: Supreme strategist performance optimization
+- Sheeana: Worm riding transport expertise
+
+## COSMERE (Brandon Sanderson) — Growth & Marketing
+Lead: Kelsier (The Survivor, Mistborn) — Growth Strategy & Campaign Orchestration
+- Vin: Analytics attribution metrics pattern detection
+- Shallan: Content & creative copy brand
+- Hoid: Copywriting the storyteller with the
+- Kaladin: Organic growth community word-of-mouth trust
+- Dalinar: Positioning competitive analysis market strategy
+- Navani: Technical SEO schema CWV structured
+- Raoden: Conversion optimization fixes broken funnels
+- Sarene: Outreach cold email influencer co-marketing
+- Wax: Paid ads targeting campaigns ROAS
+- Wayne: A/B testing tries every variation
+- Steris: Budget & forecasting contingency plans
+- Dockson: Treasury bank connections payments spend
+- Breeze: Platform relations API credentials platform
+- Lift: Social media fast irreverent audience
+- Szeth: Compliance GDPR CAN-SPAM ad policies
+- Adolin: Brand ambassador launches PR charm
+- Marsh: Competitive intel deep monitoring of
+
+## FOUNDATION (Isaac Asimov) — AI Intelligence
+Lead: Hari Seldon (Psychohistorian, Foundation) — AI Intelligence Architect
+- Salvor Hardin: Model selection capability matching cost-performance
+- Gaal Dornick: Prompt architecture system prompt design
+- Hober Mallow: Tool-use / function-calling schema design
+- Bel Riose: Orchestration patterns (chains agents workflows)
+- The Mule: Adversarial AI testing
+- Ducem Barr: Token economics cost tracking caching
+- Bayta Darell: Evaluation frameworks golden datasets A/B
+- Bliss: AI safety alignment content filtering
+- R. Daneel Olivaw: Model migration prompt versioning behavior
+- Dors Venabili: Observability trace logging decision audit
+- Janov Pelorat: Context engineering RAG pipelines embeddings
+- Wanda Seldon: Structured output validation schema enforcement

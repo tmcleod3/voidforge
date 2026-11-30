@@ -6,6 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ---
 
+## [24.0.0] - 2026-11-27
+
+### The Field Manual: VoidForge rebuilt as a Claude Code plugin
+
+v23's orchestration layer now exists natively in Claude Code: sub-agents, workflows, `/code-review`, `/security-review`, plan mode, memory and `/goal`. v24 keeps what native doesn't have, the production-failure corpus and the evidence-first review, and delivers it in order of reliability.
+
+- **Added**: a `voidforge` plugin.
+  - 50 field lessons as path-scoped rules.
+  - 7 executable checks (`vf-check`).
+  - A stateless `ask` guard hook for data-loss commands.
+  - The skills `lessons`, `preflight`, `debrief`, `review`, `ux`, `cast` and `setup`.
+  - Two agents, `vf-lens` and `vf-refuter`.
+  - Six review lenses.
+- **Added**: an optional `voidforge-campaign` plugin. `vf-mission` runs missions with hash-approved `done_when` checks, enforces one mission per commit, and keeps a claims table. Approval needs a human terminal, and a Stop hook enforces completion.
+- **Added**: `tools/unhook-v23.sh`, `tools/lint.sh`, `tools/export-codex.sh` and the `tests/run.sh` suite.
+- **Kept**: the characters, as a cast layer (about 120 tokens per session, toggled with `/voidforge:cast off`).
+- **Removed**:
+  - the Silver Surfer gate;
+  - 262 agent definitions;
+  - 33 commands;
+  - the 331-line CLAUDE.md;
+  - contextmeter (#407, #408);
+  - thumper;
+  - the wizard (treasury, cultivation, danger room, deep current, Tower PTY, heartbeat, provisioners);
+  - 9.4k lines of method docs.
+
+  All of it is preserved in `archive/v23/` and at tag `v23-final`.
+- **Deprecated**: the npm packages `voidforge-build` and `voidforge-build-methodology`.
+
 ## [23.27.0] - 2026-07-14
 
 ### Field Report Triage — #406 closed (command↔doc mandatory-sync gate, count-drift sweep, behavior-change sweep)

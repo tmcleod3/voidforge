@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# vf-install [--uninstall] [--repo DIR]
+# Links the VoidForge lesson corpus into Claude Code's user rules and puts vf-check on a stable path.
+# Touches only: ~/.claude/rules/voidforge-*.md (symlinks to the corpus; personal lessons are real
+# files named voidforge-personal-*.md that debrief writes), and ~/.voidforge/.
+# Links are per file at the top level: subdirectory scanning of ~/.claude/rules is not documented.
+# Idempotent. Safe to run on every plugin update (the SessionStart hook re-runs it with --quiet).
+set -eu
+SELF="$0"
+while [ -L "$SELF" ]; do t="$(readlink "$SELF")"; case "$t" in /*) SELF="$t";; *) SELF="$(dirname "$SELF")/$t";; esac; done
+ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
+VF_HOME="${VF_HOME:-$HOME/.voidforge}"
+RULES="${CLAUDE_RULES_DIR:-$HOME/.claude/rules}"
+quiet=0; mode=install; repo=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --quiet) quiet=1 ;; --uninstall) mode=uninstall ;;
+    --repo) repo="$2"; shift ;; *) echo "unknown arg: $1" >&2; exit 2 ;;
+  esac; shift
+done
+say() { [ $quiet -eq 1 ] || echo "$@"; }
+
+link() { # link TARGET LINKPATH — refuse to replace anything that is not our own symlink
+  if [ -L "$2" ]; then ln -sfn "$1" "$2"
+  elif [ -e "$2" ]; then echo "vf-install: $2 exists and is not a symlink; leaving it alone" >&2; return 1
+  else ln -s "$1" "$2"; fi
+}
+
+if [ $mode = uninstall ]; then
+  for p in "$RULES"/voidforge-*.md "$VF_HOME/bin/vf-check"; do
+    [ -L "$p" ] && rm "$p" && say "removed $p"
+  done
+  say "Kept $RULES/voidforge-personal-*.md, fired.log and saves.log (your data)."
+  exit 0
+fi
+
+mkdir -p "$RULES" "$VF_HOME/bin"
+for f in "$ROOT"/rules/*.md; do link "$f" "$RULES/voidforge-$(basename "$f")"; done
+for l in "$RULES"/voidforge-*.md; do  # drop links to areas no longer shipped
+  [ -L "$l" ] && [ ! -e "$l" ] && rm "$l"
+done
+link "$ROOT/bin/vf-check" "$VF_HOME/bin/vf-check"
+touch "$VF_HOME/fired.log" "$VF_HOME/saves.log"
+if [ -n "$repo" ]; then
+  [ -d "$repo/plugins/voidforge/rules" ] || { echo "vf-install: $repo is not a VoidForge checkout" >&2; exit 2; }
+  printf 'repo=%s\n' "$(cd "$repo" && pwd)" > "$VF_HOME/config"
+fi
+[ -f "$VF_HOME/installed" ] || date -u +%Y-%m-%dT%H:%M:%SZ > "$VF_HOME/installed"
+say "VoidForge installed:"
+say "  rules     $RULES/voidforge-<area>.md -> $ROOT/rules ($(grep -h '^### ' "$ROOT"/rules/*.md | wc -l | tr -d ' ') lessons)"
+say "  personal  $RULES/voidforge-personal-<area>.md (written by /voidforge:debrief)"
+say "  checks    $VF_HOME/bin/vf-check"
+[ -f "$VF_HOME/config" ] && say "  corpus    debrief writes to $(sed -n 's/^repo=//p' "$VF_HOME/config")"
+exit 0

@@ -1,0 +1,30 @@
+name: Lesson
+description: A production trap that would bite again in another project
+labels: [lesson]
+body:
+  - type: input
+    id: title
+    attributes: { label: Title, description: "The trap in a few words" }
+    validations: { required: true }
+  - type: textarea
+    id: trigger
+    attributes: { label: Trigger, description: "The command, file or code shape that precedes the failure" }
+    validations: { required: true }
+  - type: textarea
+    id: symptom
+    attributes: { label: Symptom }
+    validations: { required: true }
+  - type: textarea
+    id: fix
+    attributes: { label: Fix }
+    validations: { required: true }
+  - type: textarea
+    id: verify
+    attributes: { label: Verify, description: "How to prove the fix took, where it failed" }
+  - type: textarea
+    id: notthis
+    attributes: { label: Not this, description: "Nearby cases it does not apply to" }
+  - type: textarea
+    id: source
+    attributes: { label: Source, description: "Generic context only: no hostnames, IPs, emails, org names or secrets" }
+    validations: { required: true }

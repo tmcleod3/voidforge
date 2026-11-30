@@ -1,248 +1,92 @@
 # VoidForge
 
-From nothing, everything.
+**The field manual for shipping agent-built software.** VoidForge puts every production failure it has seen in front of the agent just before it is about to repeat one.
 
-**VoidForge is a methodology framework that turns Claude Code into a full engineering team.** Write a PRD describing what you want. Run `/campaign`. A named team of 260+ agents — architects, engineers, reviewers, security, UX, QA, release — builds, hardens, and ships it against your spec. Works with any tech stack. Ships to any cloud.
+v24 is a rebuild. v23 was a methodology framework: 264 agents, 33 commands, and a 20k-token CLAUDE.md. Native Claude Code now does most of that: sub-agents, workflows, `/code-review`, `/security-review`, plan mode, memory and `/goal`. What native doesn't have is VoidForge's corpus of real production traps from about 400 field reports, plus a review layer that refuses to call code done on green CI alone. That is what v24 keeps, at under 1k tokens per session.
 
-Inside: 33 slash commands, 57 code patterns, 260+ specialist agents across 9 fictional universes, 1400+ automated tests.
+## What's in it
 
-**New here?** Read the **[Holocron](HOLOCRON.md)** — the complete guide. **Curious about what's next?** Read the **[Prophecy](PROPHECY.md)** — the roadmap.
-
----
+| Piece | What it does | Reliability |
+|---|---|---|
+| **Checks** (`vf-check`) | Shell checks for known traps, run from your deploy scripts, CI or preflight. No model judgment involved. | Deterministic |
+| **Guard hook** | Asks you before a known data-loss command runs: `rsync --delete` with no excludes, `rm -rf` on data paths, destructive SQL, `git push --force`, `pkill -f`, volume prunes, killing a supervised port. | Deterministic, before execution |
+| **Lessons as rules** | 50 lessons linked as `~/.claude/rules/voidforge-<area>.md`, path-scoped. They load when Claude reads or edits a deploy script, systemd unit, migration, auth code, CI config or prompt. | Deterministic on file touch |
+| **`lessons` skill** | Symptom search ("redirect loop", "crash loop after restart") across corpus, personal and project lessons. | Model-chosen |
+| **`/voidforge:debrief`** | One-pass post-mortem. It writes new lessons where they load next session and records real saves. | — |
+| **`/voidforge:review`** | Runs native review first, then lesson-seeded lenses, a refuter on every Critical/High, and verify-the-fix. Prints the agent budget up front. | — |
+| **`/voidforge:ux`** | Screenshots at 375, 768 and 1440 px, including forced API 500s, and reads every one. | — |
+| **`/voidforge:cast`** | The personality layer: names every sub-agent after a character from nine universes (Kenobi, Galadriel, Spock, Kusanagi…). Costs about 120 tokens. | — |
+| **voidforge-campaign** (optional) | PRD → missions with `done_when` shell checks. A Stop hook holds the session until `vf-mission` prints `M3 PASS 5/5 @ sha`. | Deterministic |
 
 ## Install
 
-**Prerequisites:** [Claude Code CLI](https://claude.com/claude-code) (provides the `claude` command) and Node ≥20.11.
+```bash
+claude plugin marketplace add tmcleod3/voidforge      # or a local checkout path
+claude plugin install voidforge@voidforge
+claude plugin install voidforge-campaign@voidforge    # optional
+```
+
+Then, once, inside Claude Code: `/voidforge:setup` (maintainers: `/voidforge:setup --repo ~/Projects/voidforge`). This links the rules into `~/.claude/rules/` and puts `vf-check` at `~/.voidforge/bin/`. Nothing is written into your projects.
+
+**Wire the checks into each deploy script.** This is the step that makes them independent of any model:
 
 ```bash
-# Create a new project with VoidForge methodology
-npx voidforge-build init my-app
-cd my-app
-
-# Open Claude Code in the project:
-claude
-
-# Then run your first command:
-#   /prd         ← start here if you don't have a PRD yet
-#   /campaign    ← build an existing PRD end-to-end
-#   /assess      ← evaluate an existing codebase first
+"$HOME/.voidforge/bin/vf-check" static . || exit 1                     # before deploy
+"$HOME/.voidforge/bin/vf-check" spa-probe "$URL" /api/health '"ok":true' # after deploy
 ```
 
-Or launch the browser wizard for vault, credentials, and guided PRD generation: `npx voidforge-build`.
-
-VoidForge distributes via npm as two scoped packages: `voidforge-build` (wizard + CLI, bin name `voidforge`) and `voidforge-build-methodology` (agents, commands, methods, patterns). Projects contain methodology only — zero VoidForge runtime dependencies.
-
----
-
-## System Architecture
-
-### Components
+## Checks
 
 ```
-voidforge/
-├── CLAUDE.md                     ← Root context — loaded every session
-├── HOLOCRON.md                   ← User guide (you should read this)
-├── README.md                     ← System reference (you are here)
-├── VERSION.md                    ← Semantic versioning
-├── CHANGELOG.md                  ← Version history
-│
-├── .claude/
-│   ├── settings.json             ← Permissions, hooks
-│   └── commands/                 ← 33 slash commands
-│       ├── build.md              ← /build — 13-phase protocol
-│       ├── qa.md                 ← /qa — Batman's QA pass (double-pass)
-│       ├── test.md               ← /test — Batman's test-writing mode
-│       ├── security.md           ← /security — Kenobi's audit (with Maul red-team)
-│       ├── ux.md                 ← /ux — Galadriel's review (with re-verify)
-│       ├── review.md             ← /review — Cross-agent code review
-│       ├── devops.md             ← /devops — Kusanagi's infra
-│       ├── architect.md          ← /architect — Picard's review (parallel analysis)
-│       ├── git.md                ← /git — Coulson's releases
-│       ├── void.md              ← /void — Bombadil's forge sync
-│       ├── thumper.md           ← /thumper — Chani's worm rider
-│       ├── assemble.md          ← /assemble — Fury's Initiative
-│       ├── campaign.md          ← /campaign — Sisko's War Room
-│       ├── imagine.md           ← /imagine — Celebrimbor's Forge
-│       ├── debrief.md           ← /debrief — Bashir's Field Report
-│       ├── gauntlet.md          ← /gauntlet — Thanos's Comprehensive Review
-│       ├── deploy.md            ← /deploy — Kusanagi's Deploy Agent
-│       ├── prd.md               ← /prd — Sisko's PRD Generator
-│       ├── assess.md            ← /assess — Picard's Pre-Build Assessment
-│       ├── dangerroom.md        ← /dangerroom — Mission Control Dashboard
-│       ├── cultivation.md       ← /cultivation — Growth Engine Install
-│       ├── grow.md              ← /grow — Kelsier's Growth Protocol
-│       ├── current.md           ← /current — Tuvok's Deep Current
-│       ├── treasury.md          ← /treasury — Dockson's Financial Ops
-│       ├── portfolio.md         ← /portfolio — Steris's Cross-Project Financials
-│       └── ai.md                ← /ai — Seldon's AI Intelligence Audit
-│
-├── docs/
-│   ├── PRD.md                    ← PRD template with YAML frontmatter
-│   ├── NAMING_REGISTRY.md        ← 260+ characters, 9 universes
-│   ├── LESSONS.md                ← Cross-project learnings
-│   ├── ARCHITECTURE.md           ← System overview + data flow
-│   ├── SCALING.md                ← Three-tier scaling assessment
-│   ├── TECH_DEBT.md              ← Prioritized tech debt catalog
-│   ├── FAILURE_MODES.md          ← Component failure analysis
-│   ├── SECURITY_CHECKLIST.md     ← Pre-deploy security checklist
-│   ├── qa-prompt.md              ← QA state + regression template
-│   ├── adrs/                     ← Architecture Decision Records
-│   │
-│   ├── methods/                  ← Agent protocols
-│   │   ├── BUILD_PROTOCOL.md     ← 13-phase sequence, gates, rollback
-│   │   ├── BUILD_JOURNAL.md      ← Persistent logging protocol
-│   │   ├── CONTEXT_MANAGEMENT.md ← Session scoping
-│   │   ├── PRODUCT_DESIGN_FRONTEND.md  ← Galadriel
-│   │   ├── BACKEND_ENGINEER.md         ← Stark
-│   │   ├── QA_ENGINEER.md              ← Batman
-│   │   ├── TESTING.md                  ← Framework-agnostic testing
-│   │   ├── SECURITY_AUDITOR.md         ← Kenobi
-│   │   ├── SYSTEMS_ARCHITECT.md        ← Picard
-│   │   ├── DEVOPS_ENGINEER.md          ← Kusanagi
-│   │   ├── RELEASE_MANAGER.md          ← Coulson
-│   │   ├── FORGE_KEEPER.md            ← Bombadil
-│   │   ├── SUB_AGENTS.md              ← Orchestration + conflict resolution
-│   │   ├── TROUBLESHOOTING.md         ← Error recovery + rollback
-│   │   ├── MCP_INTEGRATION.md         ← External tool connections
-│   │   ├── PRD_GENERATOR.md           ← PRD auto-generation prompt
-│   │   ├── THUMPER.md                ← Chani — worm rider (Dune)
-│   │   ├── ASSEMBLER.md             ← Fury — the initiative
-│   │   ├── FIELD_MEDIC.md           ← Bashir — post-mortems
-│   │   ├── FORGE_ARTIST.md          ← Celebrimbor — image generation
-│   │   ├── CAMPAIGN.md              ← Sisko — war room
-│   │   ├── GAUNTLET.md              ← Thanos — comprehensive review
-│   │   ├── GROWTH_STRATEGIST.md     ← Kelsier — growth, SEO, ads
-│   │   ├── DEEP_CURRENT.md          ← Tuvok — autonomous intelligence
-│   │   ├── TREASURY.md              ← Dockson — financial operations
-│   │   ├── HEARTBEAT.md             ← Daemon operations
-│   │   └── AI_INTELLIGENCE.md         ← Hari Seldon — AI intelligence
-│   │
-│   └── patterns/                 ← Reference implementations — api-route, service, multi-tenant, ai-orchestrator, … (full index: docs/patterns/README.md)
-│
-├── logs/                         ← Build journal (per-project)
-│   └── build-state.md            ← Master state file
-│
-├── scripts/
-│   └── thumper/                  ← /thumper — Chani's worm rider (Dune)
-│
-└── packages/
-    ├── voidforge/                ← npm: "voidforge" (wizard + CLI)
-    │   ├── scripts/voidforge.ts  ← CLI entry point (12 commands)
-    │   └── wizard/               ← Server, API, UI, lib, tests
-    │       ├── server.ts         ← Local HTTP server (127.0.0.1)
-    │       ├── api/              ← API handlers
-    │       ├── ui/               ← Gandalf, Haku, Lobby, Tower, Danger Room, War Room
-    │       ├── __tests__/        ← comprehensive vitest suite
-    │       └── lib/              ← Vault, auth, provisioners, dashboards, growth, financial
-    │
-    └── methodology/              ← npm: "voidforge-build-methodology"
-        ├── package.json          ← Metadata + prepack script
-        └── scripts/prepack.sh    ← Copies methodology from root at publish time
+vf-check list
+  bypassrls        VF-24  test DB role cannot bypass RLS (SUPERUSER / BYPASSRLS / unforced owner)
+  env-eval         VF-07  no eval/xargs .env loading that mangles '$' in secrets
+  git-sha          VF-10  code reading .git/refs handles packed-refs
+  redirect-loop    VF-16  URL resolves in ≤2 hops (Cloudflare Flexible loops)
+  remote-creds     VF-06  no credentials in git remote URLs
+  rsync-excludes   VF-01  every rsync --delete carries excludes
+  spa-probe        VF-02  health path is non-HTML and matches a body regex
+vf-check static [dir]  runs the repo-local ones
 ```
 
-### Agent Leads
+Exit codes: 0 pass, 1 fail, 2 skipped. Every failure is appended to `~/.voidforge/fired.log`.
 
-| Agent | Name | Universe | Domain |
-|-------|------|----------|--------|
-| Frontend & UX | **Galadriel** | Lord of the Rings | UI, UX, accessibility, design systems |
-| Backend | **Stark** | Marvel | APIs, databases, services, queues, integrations |
-| QA | **Batman** | DC Comics | Bug hunting, testing, hardening |
-| Security | **Kenobi** | Star Wars | Auth, injection, secrets, OWASP |
-| Architecture | **Picard** | Star Trek | Schema, scaling, ADRs, failure modes |
-| DevOps | **Kusanagi** | Anime | Deploy, monitor, backup, infrastructure |
-| Release | **Coulson** | Marvel | Versioning, changelogs, releases |
-| Forge Sync | **Bombadil** | Lord of the Rings | VoidForge self-update from upstream |
-| Worm Rider | **Chani** | Dune | The Voice, Gom Jabbar authentication, sandworm relay |
-| The Initiative | **Fury** | Marvel | Full pipeline orchestration — assembles all agents |
-| Campaign Command | **Sisko** | Star Trek | PRD-to-product campaign, mission sequencing |
-| Forge Artist | **Celebrimbor** | Lord of the Rings | AI image generation from PRD descriptions |
-| Field Medic | **Bashir** | Star Trek | Post-mortem analysis, upstream feedback |
-| The Gauntlet | **Thanos** | Marvel | Comprehensive 5-round review — every domain, every agent |
-| Growth Strategist | **Kelsier** | Cosmere | Growth campaigns, SEO, ads, A/B testing |
-| Deep Current | **Tuvok** | Star Trek | Autonomous campaign intelligence — scan, analyze, propose |
-| Treasury | **Dockson** | Cosmere | Revenue ingest, budget allocation, spend execution |
-| AI Intelligence | **Hari Seldon** | Foundation | Model selection, prompts, orchestration, AI safety |
+## Lessons
 
-260+ sub-agents across all 9 universes. See `docs/NAMING_REGISTRY.md`.
+One lesson is one block of eight fields: title, Trigger, Symptom, Fix, Verify, Not this, Check and Source. Only Trigger, Symptom, Fix and Source are required. A lesson is worth having only if its trigger is narrow enough to fire at the right moment, and it is worth several times more if it has a check. The corpus is capped at 60. When a model starts handling a trap unprompted, retire the lesson.
 
-### Build Protocol
+There are three tiers, nearest first:
+- the project: `.claude/rules/voidforge-lessons.md`;
+- personal: `~/.claude/rules/voidforge-personal-<area>.md`;
+- the corpus: `plugins/voidforge/rules/`.
 
-13 phases from PRD to production. Conditional skip rules via PRD frontmatter. Verification gates at every phase. See `docs/methods/BUILD_PROTOCOL.md`.
+## Is it working?
 
-### Slash Commands
+`/voidforge:setup stats` prints how often lessons fired and how many real saves you recorded in debriefs. The bar: **5 visible saves in 30 days.** If it doesn't clear that, the rules folder is still useful, and nothing more should be built on top of it.
 
-| Command | Agent | Protocol |
-|---------|-------|----------|
-| `/build` | All | 13-phase build from PRD |
-| `/qa` | Batman | Double-pass QA with parallel analysis |
-| `/test` | Batman | Test-writing mode — coverage + architecture |
-| `/sentinel` (alias: `/security`) | Kenobi | OWASP audit with red-team verification |
-| `/ux` | Galadriel | Adversarial UX/UI + a11y with re-verify |
-| `/engage` (alias: `/review`) | Picard | Cross-agent code review — patterns + quality |
-| `/devops` | Kusanagi | Target-adaptive infrastructure |
-| `/architect` | Picard | Architecture review with parallel analysis |
-| `/git` | Coulson | Semver + changelog + commit |
-| `/void` | Bombadil | Sync VoidForge methodology from upstream |
-| `/thumper` | Chani | Worm rider — Dune-themed Telegram bridge with Gom Jabbar auth |
-| `/assemble` | Fury | The Initiative — full pipeline with crossfire + council |
-| `/campaign` | Sisko | Danger Room — autonomous PRD-to-product mission sequencing |
-| `/imagine` | Celebrimbor | Forge — AI image generation from PRD visual descriptions |
-| `/debrief` | Bashir | Field Report — post-mortem analysis, upstream feedback |
-| `/gauntlet` | Thanos | Comprehensive review — 5 rounds, agents across all domains |
-| `/deploy` | Kusanagi | Deploy agent — target detection, health check, rollback |
-| `/prd` | Sisko | PRD generator — 5-act structured interview |
-| `/assess` | Picard | Pre-build assessment — architecture + gap analysis |
-| `/dangerroom` | — | Mission control dashboard — live agent monitoring |
-| `/cultivation` | — | Growth engine install — Cosmere growth universe |
-| `/grow` | Kelsier | 6-phase growth protocol — SEO, ads, content, A/B |
-| `/current` | Tuvok | Deep Current — autonomous campaign intelligence |
-| `/treasury` | Dockson | Financial operations — revenue, budgets, spend |
-| `/portfolio` | Steris | Cross-project financials — aggregated spend/revenue |
-| `/ai` | Hari Seldon | AI intelligence audit — models, prompts, tools, safety, evals |
+The honest caveat: this corpus is one developer's stack, heavy on VPS + Cloudflare + systemd + Postgres RLS. It shows that delivery works; it does not yet show that the corpus generalises.
 
-### Wizards (Full Tier)
+## Moving off v23
 
-| Wizard | Command | Purpose |
-|--------|---------|---------|
-| **Gandalf** | `npx voidforge-build init` | Setup: vault, credentials, PRD generation, scaffolding |
-| **Haku** | `npx voidforge-build deploy` | Deploy: provisions infrastructure for 6 targets |
+```bash
+tools/unhook-v23.sh                    # dry-run: which projects still load the gate / contextmeter / thumper hooks
+tools/unhook-v23.sh --apply            # remove them (backs up settings to *.v23.bak)
+tools/unhook-v23.sh --remove-files DIR # also delete v23 files that are byte-identical to the shipped copy
+```
 
-### Deploy Targets
+The v23 methodology, agents, wizard and ADRs are preserved under [`archive/v23/`](archive/v23/) and at the `v23-final` tag. The npm packages `voidforge-build` and `voidforge-build-methodology` are deprecated in favour of the plugin.
 
-| Target | What Haku Provisions | Deploy Command |
-|--------|------------------------|----------------|
-| Docker | Dockerfile, docker-compose.yml | `docker-compose up -d` |
-| AWS VPS | EC2, security groups, SSH key, optional RDS + ElastiCache | `./infra/deploy.sh` |
-| Vercel | Vercel project, vercel.json | `npx vercel deploy --prod` |
-| Railway | Railway project, optional DB + Redis services | `railway up` |
-| Cloudflare | Pages project, optional D1 database | `npx wrangler pages deploy` |
-| S3 Static | S3 bucket with website hosting | `./infra/deploy-s3.sh` |
+## Codex and other harnesses
 
-### Release Tiers
+Lessons are markdown and the checks are POSIX shell, so `tools/export-codex.sh <dir>` writes the skills plus an `AGENTS.md` fragment. The hook, the Stop-hook campaign and `context: fork` are Claude Code only.
 
-| Branch | Contents | Dependencies |
-|--------|----------|-------------|
-| `main` | Full: wizards + methodology + provisioners | Node.js, npm, AWS SDK |
-| `scaffold` | Methodology: CLAUDE.md, commands, methods, patterns | None |
-| `core` | Ultra-light: CLAUDE.md, commands, methods, patterns, registry | None |
+## Develop
 
-Shared methodology files are synced across all three branches. See `CLAUDE.md` > Release Tiers.
+```bash
+bash tests/run.sh    # ~80 shell tests: checks, guard, debrief, review scope, install, campaign, Stop hook
+bash tools/lint.sh   # lesson fields, unique IDs, named checks exist, always-on budget, JSON, guard size
+```
 
----
+Health metric: more than 70% of commits should change lessons, checks or tests, not VoidForge machinery. v23 ended at 13%. If machinery dominates for two months, delete something.
 
-## Philosophy
-
-- **Methodology, not templates.** Stack-agnostic process.
-- **Accumulate intelligence.** Every project makes VoidForge better.
-- **Named agents are not gimmicks.** Scope boundaries, scannable logs, memorable teams.
-- **The PRD is sacred.** Agents never override product decisions.
-- **Verify everything.** Manual + automated + regression.
-- **Skip what doesn't apply.** Not every project needs all 13 phases.
-- **Log everything.** The build journal is persistent memory.
-- **Stay fast.** Load on demand, checkpoint often.
-
----
-
-## License
-
-MIT
+MIT licensed.
