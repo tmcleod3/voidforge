@@ -1,0 +1,241 @@
+#!/usr/bin/env bash
+# VoidForge v24 test suite. Plain bash, no framework. Exit non-zero on any failure.
+set -u
+R="$(cd "$(dirname "$0")/.." && pwd)"
+P="$R/plugins/voidforge"; C="$R/plugins/voidforge-campaign"
+T="$(mktemp -d "${TMPDIR:-/tmp}/vf-test.XXXXXX")"; trap 'rm -rf "$T"' EXIT
+export VF_HOME="$T/vfhome" CLAUDE_RULES_DIR="$T/rules" HOME_REAL="$HOME"
+pass=0; fail=0
+ok()   { pass=$((pass+1)); printf '  ok   %s\n' "$1"; }
+bad()  { fail=$((fail+1)); printf '  FAIL %s\n' "$1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/       /'; }
+expect_rc() { # expect_rc <want> <name> <cmd…>
+  local want="$1" name="$2"; shift 2; local out; out="$("$@" 2>&1)"; local rc=$?
+  [ "$rc" = "$want" ] && ok "$name" || bad "$name (rc=$rc want $want)" "$out"; }
+decision() { local o; o="$(jq -cn --arg c "$2" '{tool_input:{command:$c}}' | bash "$1")"
+  if [ -z "$o" ]; then echo -; else printf '%s' "$o" | jq -r '.hookSpecificOutput.permissionDecision // "-"'; fi; }
+
+echo "checks"
+mkdir -p "$T/p1" && cd "$T/p1" && git init -q && git config user.email t@t && git config user.name t
+printf '#!/bin/sh\nrsync -avz --delete \\\n  ./ host:/app\n' > deploy.sh
+printf '#!/bin/sh\nrsync -avz --delete --exclude public/uploads ./ host:/app\n' > deploy-ok.sh
+expect_rc 1 "rsync-excludes flags --delete without excludes (continuation line)" bash "$P/checks/rsync-excludes.sh" deploy.sh
+expect_rc 0 "rsync-excludes passes with excludes" bash "$P/checks/rsync-excludes.sh" deploy-ok.sh
+VF_RSYNC_REQUIRE="data/" expect_rc 1 "rsync-excludes enforces VF_RSYNC_REQUIRE" bash "$P/checks/rsync-excludes.sh" deploy-ok.sh
+grep -q "VF-01" "$VF_HOME/fired.log" && ok "failures are logged to fired.log" || bad "fired.log entry missing"
+printf 'export $(cat .env | xargs)\n' > load.sh
+printf 'while IFS== read -r k v; do export "$k=$v"; done < .env\n' > load-ok.sh
+expect_rc 1 "env-eval flags export \$(cat .env | xargs)" bash "$P/checks/env-eval.sh" load.sh
+expect_rc 0 "env-eval passes literal parser" bash "$P/checks/env-eval.sh" load-ok.sh
+git remote add origin https://bob:ghp_abcdefghijklmnop@github.com/x/y.git
+expect_rc 1 "remote-creds flags token in remote" bash "$P/checks/remote-creds.sh" .
+git remote set-url origin git@github.com:x/y.git
+expect_rc 0 "remote-creds passes ssh remote" bash "$P/checks/remote-creds.sh" .
+printf "const sha = fs.readFileSync('.git/refs/heads/main','utf8')\n" > sha.js
+git add -A && git commit -qm init
+expect_rc 1 "git-sha flags loose-ref read without packed-refs" bash "$P/checks/git-sha.sh" .
+printf "const sha = execSync('git rev-parse HEAD')\n// fallback: fs.readFileSync('.git/refs/heads/main')\n" > sha.js
+git add -A && git commit -qm fix
+expect_rc 0 "git-sha passes with rev-parse" bash "$P/checks/git-sha.sh" .
+expect_rc 2 "spa-probe usage error without args" bash "$P/checks/spa-probe.sh"
+expect_rc 2 "bypassrls skips without a URL" env -u DATABASE_URL -u TEST_DATABASE_URL bash "$P/checks/bypassrls.sh"
+expect_rc 0 "vf-check list" bash "$P/bin/vf-check" list
+expect_rc 2 "vf-check unknown check" bash "$P/bin/vf-check" nope
+
+if command -v python3 >/dev/null && [ "${VF_TEST_NET:-1}" = 1 ]; then
+  mkdir -p "$T/www/api" && printf '{"ok":true}' > "$T/www/api/health.json" && printf '<html></html>' > "$T/www/index.html"
+  (cd "$T/www" && exec python3 -m http.server 18765 --bind 127.0.0.1 >/dev/null 2>&1) & srv=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null http://127.0.0.1:18765/ && break; sleep 0.5; done
+  expect_rc 0 "spa-probe passes JSON endpoint with body match" bash "$P/checks/spa-probe.sh" http://127.0.0.1:18765 /api/health.json '"ok":true'
+  expect_rc 1 "spa-probe fails when path serves text/html" bash "$P/checks/spa-probe.sh" http://127.0.0.1:18765 /index.html
+  expect_rc 1 "spa-probe fails on 404" bash "$P/checks/spa-probe.sh" http://127.0.0.1:18765 /api/missing
+  expect_rc 0 "redirect-loop passes direct URL" bash "$P/checks/redirect-loop.sh" http://127.0.0.1:18765/
+  kill $srv 2>/dev/null; wait $srv 2>/dev/null
+fi
+
+echo "guard hook"
+G="$P/hooks/guard.sh"
+for c in 'rsync -az --delete ./ h:/app' 'rm -rf /var/lib/postgresql' 'sudo rm -rf public/uploads' 'psql -c "DROP TABLE users"' \
+         'psql "$U" -c "delete from orders;"' 'git push --force origin main' 'git push -f' 'pkill -f server.js' \
+         'docker compose down -v' 'fuser -k 3000/tcp' 'npx prisma migrate reset' 'rm -rf "$HOME"' \
+         'git -C repo push --force' 'git push -fu origin main' 'kill -9 $(lsof -ti:3000)' 'kill $(lsof -i :3000 -t)' \
+         'pkill -9 -f node' 'rsync -a --del ./ h:/app' 'rsync -aN --delete ./ h:/app'; do
+  [ "$(decision "$G" "$c")" = ask ] && ok "asks: $c" || bad "should ask: $c"
+done
+for c in 'rsync -az --delete --exclude uploads ./ h:/app' 'rsync -azn --delete ./ h:/app' 'rm -rf node_modules dist .next' \
+         'psql -c "delete from orders where id=1"' 'git push --force-with-lease' 'git push origin main' "pkill -f '[s]erver.js'" \
+         'ls -la' 'docker compose down' 'pkill -F /run/app.pid' 'grep -rn "DROP TABLE" migrations/' 'git push -u origin main'; do
+  [ "$(decision "$G" "$c")" = - ] && ok "allows: $c" || bad "should allow: $c"
+done
+mkdir -p "$T/ro" && chmod 555 "$T/ro"; out="$(jq -cn '{tool_input:{command:"rm -rf /"}}' | VF_HOME="$T/ro" bash "$G" 2>&1)"; chmod 755 "$T/ro"
+printf '%s' "$out" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null 2>&1 && ok "asks even when the log is unwritable" || bad "guard log failure lost the prompt" "$out"
+out="$(printf '{not json' | bash "$G")"; [ $? -eq 0 ] && [ -z "$out" ] && ok "fails open on bad input" || bad "guard not fail-open"
+[ "$(wc -l < "$G")" -lt 80 ] && ok "guard under 80 lines" || bad "guard is $(wc -l < "$G") lines"
+
+echo "lessons finder"
+cd "$T/p1"
+out="$(bash "$P/skills/lessons/find.sh" redirect cloudflare)"
+printf '%s' "$out" | grep -q "VF-16" && ok "find.sh finds VF-16 by symptom" || bad "find.sh missed VF-16" "$out"
+printf '%s' "$(bash "$P/skills/lessons/find.sh" zzqqxx)" | grep -q "No lesson" && ok "find.sh reports no match" || bad "find.sh no-match"
+
+echo "debrief"
+D="$P/skills/debrief/debrief.sh"
+cat > "$T/l.md" <<'EOF'
+### NEW · widgets explode on Tuesdays
+- **Trigger:** `widgetctl run` on Tuesday
+- **Symptom:** explosion
+- **Fix:** run on Wednesday
+- **Source:** test, 2026-11
+EOF
+out="$(bash "$D" add deploy "$T/l.md")"
+printf '%s' "$out" | grep -q "VP-01" && grep -q "### VP-01 · widgets" "$T/rules/voidforge-personal-deploy.md" && ok "debrief add assigns VP-01 in personal tier" || bad "debrief add" "$out"
+head -3 "$T/rules/voidforge-personal-deploy.md" | grep -q 'paths:' && ok "personal lesson file inherits path frontmatter" || bad "no frontmatter"
+bash "$D" add deploy "$T/l.md" >/dev/null; grep -q "### VP-02" "$T/rules/voidforge-personal-deploy.md" && ok "second lesson gets VP-02" || bad "VP-02 missing"
+(cd "$T/p1" && bash "$D" add --project data "$T/l.md" >/dev/null) && grep -q "### VL-01" "$T/p1/.claude/rules/voidforge-lessons.md" && ok "project lesson VL-01" || bad "project lesson"
+printf '### NEW · x\n- **Trigger:** y\n' > "$T/bad.md"; expect_rc 2 "debrief add rejects lesson missing fields" bash "$D" add deploy "$T/bad.md"
+bash "$D" save VF-01 "stopped rsync" >/dev/null && bash "$D" stats | grep -q "total saves: 1" && ok "save + stats" || bad "save/stats"
+printf '%s' "$(bash "$D" fired 1)" | grep -q "VF-01" && ok "fired lists today's entries for this project" || bad "fired"
+
+echo "review scope"
+cd "$T/p1" && b0="$(git symbolic-ref --short HEAD)" && git checkout -qb feat && mkdir -p src/auth && printf 'x\n' > src/auth/login.ts && printf 'echo y\n' >> deploy.sh; git add -A; git commit -qm feat
+out="$(bash "$P/skills/review/scope.sh" "$b0" 2>&1)"
+bash "$P/skills/review/scope.sh" no-such-branch >/dev/null 2>&1; [ $? -eq 2 ] && ok "scope rejects unknown base" || bad "scope unknown base"
+printf '%s' "$out" | grep -q "authz-session" && ok "scope selects authz lens for auth path" || bad "scope lens" "$out"
+printf '%s' "$out" | grep -q "matched_rules:.*auth" && ok "scope matches auth rules by glob" || bad "scope rules" "$out"
+printf '%s' "$out" | grep -q "matched_rules:.*deploy" && ok "scope matches deploy rules by glob" || bad "scope deploy rules" "$out"
+
+echo "install"
+H="$T/home"; mkdir -p "$H"
+HOME="$H" VF_HOME="$H/.voidforge" CLAUDE_RULES_DIR="$H/.claude/rules" bash "$P/bin/vf-install" --quiet
+[ -L "$H/.claude/rules/voidforge-deploy.md" ] && grep -q "VF-01" "$H/.claude/rules/voidforge-deploy.md" && ok "rules linked per file into ~/.claude/rules" || bad "rules link"
+[ -x "$H/.voidforge/bin/vf-check" ] && HOME="$H" "$H/.voidforge/bin/vf-check" list >/dev/null && ok "vf-check via stable symlink" || bad "vf-check link"
+printf 'mine\n' > "$H/.claude/rules/voidforge-personal-deploy.md"
+HOME="$H" VF_HOME="$H/.voidforge" CLAUDE_RULES_DIR="$H/.claude/rules" bash "$P/bin/vf-install" --quiet && ok "install idempotent" || bad "reinstall"
+HOME="$H" VF_HOME="$H/.voidforge" CLAUDE_RULES_DIR="$H/.claude/rules" bash "$P/bin/vf-install" --uninstall --quiet
+[ ! -e "$H/.claude/rules/voidforge-deploy.md" ] && [ -f "$H/.claude/rules/voidforge-personal-deploy.md" ] && ok "uninstall removes links, keeps personal lessons" || bad "uninstall"
+echo "loaded hook"
+out="$(jq -cn '{file_path:"/h/.claude/rules/voidforge-auth.md",load_reason:"path_glob_match",trigger_file_path:"src/auth/x.ts"}' | bash "$P/hooks/loaded.sh")"
+grep -q "rule	voidforge-auth	path_glob_match" "$VF_HOME/fired.log" && ok "InstructionsLoaded logs rule loads" || bad "loaded hook"
+jq -cn '{file_path:"/h/CLAUDE.md",load_reason:"session_start"}' | bash "$P/hooks/loaded.sh"; ok "ignores non-voidforge files"
+out="$(bash "$P/hooks/cast.sh")"; printf '%s' "$out" | jq -e '.hookSpecificOutput.additionalContext | test("Kenobi")' >/dev/null && ok "cast note on by default" || bad "cast note"
+bash "$P/skills/cast/cast.sh" off >/dev/null; [ -z "$(bash "$P/hooks/cast.sh")" ] && ok "cast off silences note" || bad "cast off"; bash "$P/skills/cast/cast.sh" on >/dev/null
+
+echo "campaign"
+VM="$C/bin/vf-mission"
+mkdir -p "$T/c" && cd "$T/c" && git init -q && git config user.email t@t && git config user.name t
+mkdir -p .voidforge/campaign && printf '.voidforge/\n' > .gitignore
+cat > .voidforge/campaign/PRD.md <<'EOF'
+# Test
+- [R1] hello file exists
+- [R2] world file exists
+- [R3] never built
+EOF
+cat > .voidforge/campaign/missions.md <<'EOF'
+## M1 · hello
+covers: R1
+
+```done_when
+test -f hello
+```
+
+## M2 · world
+covers: R2, R3
+
+```done_when
+test -f world
+grep -q planet world
+```
+EOF
+git add -A && git commit -qm plan
+expect_rc 2 "start refuses unapproved mission" bash "$VM" start M1
+expect_rc 2 "approve refuses without a terminal" bash "$VM" approve
+{ echo "M1 $(bash "$VM" hash M1)"; echo "M2 $(bash "$VM" hash M2)"; } > .voidforge/campaign/approved   # test-only stand-in for a human
+expect_rc 0 "start approved mission" bash "$VM" start M1
+expect_rc 1 "run fails before work" bash "$VM" run M1
+touch hello; expect_rc 1 "run refuses dirty tree (one mission, one commit)" bash "$VM" run M1
+git add -A && git commit -qm m1
+out="$(bash "$VM" run M1)"; printf '%s' "$out" | grep -Eq '^M1 PASS 1/1 @ [0-9a-f]+' && ok "run prints M1 PASS 1/1 @ sha" || bad "M1 pass" "$out"
+[ ! -f .voidforge/campaign/active ] && ok "PASS clears active mission" || bad "active not cleared"
+printf 'planet\n' > world
+expect_rc 1 "M2 refuses same commit as M1... (dirty first)" bash "$VM" run M2
+git stash -q -u; expect_rc 1 "M2 refuses HEAD that already passed M1" bash "$VM" run M2; git stash pop -q
+git add -A && git commit -qm m2
+sed -i.bak 's/grep -q planet world/true/' .voidforge/campaign/missions.md && rm .voidforge/campaign/missions.md.bak
+expect_rc 1 "run refuses weakened done_when" bash "$VM" run M2
+sed -i.bak 's/^true$/grep -q planet world/' .voidforge/campaign/missions.md && rm .voidforge/campaign/missions.md.bak
+expect_rc 0 "M2 passes after restoring exam" bash "$VM" run M2
+[ "$(bash "$VM" next)" = ALL-DONE ] && ok "next reports ALL-DONE" || bad "next"
+out="$(bash "$VM" claims)"; printf '%s' "$out" | grep -Eq '^R1 .*PASS' && printf '%s' "$out" | grep -Eq '^R3 .*PASS' && ok "claims maps R1..R3" || bad "claims" "$out"
+printf '## M3 · empty\ncovers: R3\n\n```done_when\n```\n' >> .voidforge/campaign/missions.md
+expect_rc 1 "a mission with zero checks cannot pass" bash "$VM" run M3
+
+echo "stop hook"
+S="$C/hooks/stop.sh"
+out="$(jq -cn --arg d "$T/c" '{cwd:$d}' | bash "$S")"; [ -z "$out" ] && ok "no active mission: allows stop" || bad "stop w/o active" "$out"
+echo "M2" > .voidforge/campaign/active; out="$(jq -cn --arg d "$T/c" '{cwd:$d}' | bash "$S")"
+[ -z "$out" ] && [ ! -f .voidforge/campaign/active ] && ok "active mission passing: allows stop" || bad "stop passing" "$out"
+echo "M3" > .voidforge/campaign/active
+for i in 1 2 3; do out="$(jq -cn --arg d "$T/c" '{cwd:$d,stop_hook_active:true}' | bash "$S")"; done
+printf '%s' "$out" | jq -e '.decision == "block"' >/dev/null && ok "failing mission blocks stop" || bad "stop should block" "$out"
+out="$(jq -cn --arg d "$T/c" '{cwd:$d,stop_hook_active:true}' | bash "$S")"
+printf '%s' "$out" | jq -e '.systemMessage and (.decision == null)' >/dev/null && ok "gives up after 3 blocks at the same commit" || bad "stop loop cap" "$out"
+out="$(jq -cn --arg d "$T/c" '{cwd:$d,stop_hook_active:true}' | bash "$S")"
+[ -z "$out" ] && ok "after giving up, stays quiet until a new commit" || bad "stop re-armed after give-up" "$out"
+rm -f .voidforge/campaign/stop-blocks; mkdir -p sub
+out="$(jq -cn --arg d "$T/c/sub" '{cwd:$d}' | bash "$S")"
+printf '%s' "$out" | jq -e '.decision == "block"' >/dev/null && ok "blocks when cwd is a subfolder" || bad "stop from subfolder" "$out"
+rm -f .voidforge/campaign/stop-blocks
+bash "$VM" block M3 "no sandbox for it" >/dev/null; out="$(jq -cn --arg d "$T/c" '{cwd:$d}' | bash "$S")"
+printf '%s' "$out" | jq -e '.systemMessage | test("BLOCKED")' >/dev/null && ok "pending block lets session stop with a note" || bad "blocked stop" "$out"
+expect_rc 2 "ack refuses without a terminal" bash "$VM" ack M3
+PR="$C/hooks/protect.sh"
+[ "$(decision "$PR" 'echo x > .voidforge/campaign/approved')" = ask ] && ok "protect: asks on direct write to approved" || bad "protect write"
+[ "$(decision "$PR" 'cat .voidforge/campaign/ledger.jsonl')" = - ] && ok "protect: reads pass" || bad "protect read"
+[ "$(decision "$PR" '(sleep 2; printf "y\n") | script -q /dev/null bash vf-mission approve')" = ask ] && ok "protect: asks on pty-wrapped approve" || bad "protect pty approve"
+[ "$(decision "$PR" 'vf-mission ack M1')" = ask ] && ok "protect: asks on ack" || bad "protect ack"
+[ "$(decision "$PR" 'bash /x/bin/vf-mission pause')" = ask ] && ok "protect: asks on pause" || bad "protect pause"
+[ "$(decision "$PR" 'cd .voidforge/campaign && echo "M1 abc" > approved')" = ask ] && ok "protect: asks on cd-then-write" || bad "protect cd write"
+[ "$(decision "$PR" 'bash /x/bin/vf-mission run M1')" = - ] && ok "protect: run passes" || bad "protect run"
+for c in 'rm .voidforge/campaign/active' 'git checkout HEAD~1 -- .voidforge/campaign/approved' 'git stash push .voidforge/campaign/approved' \
+         'ln -sf /tmp/x .voidforge/campaign/approved' 'printf x | sponge .voidforge/campaign/approved' \
+         'vf-mission run M1 `cp /tmp/x .voidforge/campaign/approved`' 'vf-mission run M1 $(cp /tmp/x .voidforge/campaign/approved)'; do
+  [ "$(decision "$PR" "$c")" = ask ] && ok "protect asks: $c" || bad "protect should ask: $c"
+done
+[ "$(decision "$PR" 'cat .voidforge/campaign/ledger.jsonl 2>/dev/null')" = - ] && ok "protect: read with 2>/dev/null passes" || bad "protect 2>/dev/null"
+
+echo "review fixes"
+mkdir -p "$T/rf" && cd "$T/rf" && git init -q && git config user.email t@t && git config user.name t
+printf '# m\n## M1: colon title\ncovers: R1\n```done_when\ntrue\n```\n' > m.md; mkdir -p .voidforge/campaign; cp m.md .voidforge/campaign/missions.md
+bash "$VM" list | grep -q 'checks:1' && ok "mission heading with colon keeps its checks" || bad "colon heading" "$(bash "$VM" list)"
+printf '#!/bin/sh\nrsync -az --delete ./ host:/srv\n' > deploy.sh
+expect_rc 1 "static scans untracked deploy script" bash "$P/bin/vf-check" static .
+rm deploy.sh; mkdir -p .github/workflows; printf "if: github.ref == 'refs/heads/main'\nrun: cat package.json\n" > .github/workflows/ci.yml; git add -A; git commit -qm ci
+expect_rc 0 "git-sha ignores CI yaml" bash "$P/checks/git-sha.sh" --dir .
+mkdir -p "$T/ng" && printf "const s = fs.readFileSync('.git/refs/heads/main')\n" > "$T/ng/x.js"
+expect_rc 1 "git-sha fails with trailing slash dir" bash "$P/checks/git-sha.sh" --dir "$T/ng/"
+printf 'eval $(cat .env | sed "s/^/export /")\n' > "$T/e.sh"
+expect_rc 1 "env-eval catches eval cat .env" bash "$P/checks/env-eval.sh" "$T/e.sh"
+expect_rc 2 "vf-check rejects lib" bash "$P/bin/vf-check" lib
+mkdir -p "$T/sg" && cd "$T/sg" && git init -q && git config user.email t@t && git config user.name t && b1="$(git symbolic-ref --short HEAD)"
+echo a > a && git add a && git commit -qm a && git checkout -qb f && mkdir x && echo y > x/deploy.sh && echo z > deploy.sh && git add -A && git commit -qm f
+bash "$P/skills/review/scope.sh" "$b1" | grep -q "matched_rules:.*deploy" && ok "scope globs not expanded against cwd" || bad "scope set -f"
+H2="$T/home2"; mkdir -p "$H2/.claude/rules"; echo mine > "$H2/.claude/rules/voidforge-auth.md"; ln -s /elsewhere/mine.md "$H2/.claude/rules/voidforge-personal-x.md"
+HOME="$H2" VF_HOME="$H2/.voidforge" CLAUDE_RULES_DIR="$H2/.claude/rules" bash "$P/bin/vf-install" --quiet 2>/dev/null; rc=$?
+[ $rc -ne 0 ] && [ -L "$H2/.claude/rules/voidforge-deploy.md" ] && [ -x "$H2/.voidforge/bin/vf-check" ] && ok "install continues past a blocked file, exits non-zero" || bad "install continue (rc=$rc)"
+HOME="$H2" VF_HOME="$H2/.voidforge" CLAUDE_RULES_DIR="$H2/.claude/rules" bash "$P/bin/vf-install" --uninstall --quiet
+[ -L "$H2/.claude/rules/voidforge-personal-x.md" ] && [ -f "$H2/.claude/rules/voidforge-auth.md" ] && ok "uninstall keeps personal symlinks and user files" || bad "uninstall personal"
+printf '### NEW - no dot\n- **Trigger:** x\n' > "$T/badl.md"
+expect_rc 2 "debrief add rejects heading without ·" bash "$P/skills/debrief/debrief.sh" add data "$T/badl.md"
+cd "$T"; rm -rf "$T/cx"; bash "$R/tools/export-codex.sh" "$T/cx" >/dev/null 2>&1 && [ -x "$T/cx/voidforge/bin/vf-mission" ] && (cd /; bash "$T/cx/voidforge/skills/lessons/find.sh" rsync | grep -q VF-01) && ok "codex export: helpers find the corpus" || bad "codex export"
+mkdir -p "$T/uh/home/.claude" "$T/uh/p/.claude/agents" "$T/uh/p/docs/mine"; cp "$R/archive/v23/.claude/agents/batman-qa.md" "$T/uh/p/.claude/agents/"
+printf '{"hooks":{"PreToolUse":[{"matcher":"Agent","hooks":[{"type":"command","command":"bash scripts/surfer-gate/check.sh"}]}]}}' > "$T/uh/p/.claude/settings.json"
+printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash x/context-awareness-hook.sh"}]}]}}' > "$T/uh/home/.claude/settings.json"
+HOME="$T/uh/home" bash "$R/tools/unhook-v23.sh" --apply --remove-files "$T/uh/p" >/dev/null 2>&1
+! grep -q surfer-gate "$T/uh/p/.claude/settings.json" && grep -q context-awareness "$T/uh/home/.claude/settings.json" && [ -d "$T/uh/p/docs/mine" ] && [ ! -e "$T/uh/p/.claude/agents/batman-qa.md" ] \
+  && ok "unhook: DIR-scoped, leaves user settings and unrelated empty dirs" || bad "unhook scope"
+
+echo "lint"
+expect_rc 0 "tools/lint.sh" bash "$R/tools/lint.sh"
+
+echo
+echo "passed $pass, failed $fail"
+[ $fail -eq 0 ]

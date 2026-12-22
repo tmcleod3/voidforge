@@ -1,0 +1,9 @@
+{
+  "name": "voidforge",
+  "version": "24.0.0",
+  "description": "Field lessons as path-scoped rules, executable deploy checks, a data-loss guard hook, debrief, adversarial review and screenshot UX.",
+  "author": { "name": "tmcleod3" },
+  "repository": "https://github.com/tmcleod3/voidforge",
+  "license": "MIT",
+  "keywords": ["lessons", "deploy", "review", "devops", "postmortem"]
+}

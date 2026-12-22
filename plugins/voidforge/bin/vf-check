@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# vf-check — run VoidForge lesson checks. No model judgment involved.
+#   vf-check list                  list checks
+#   vf-check <name> [args…]        run one check (exit 0 pass, 1 fail, 2 skipped/usage)
+#   vf-check static [dir]          run every repo-local check against a project dir
+# Results go to stdout. Failures (a lesson firing) are appended to ~/.voidforge/fired.log.
+set -u
+SELF="$0"
+while [ -L "$SELF" ]; do
+  t="$(readlink "$SELF")"
+  case "$t" in /*) SELF="$t" ;; *) SELF="$(dirname "$SELF")/$t" ;; esac
+done
+ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
+CHECKS="$ROOT/checks"
+export VF_ROOT="$ROOT"
+
+cmd="${1:-list}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  list|-h|--help)
+    for f in "$CHECKS"/*.sh; do
+      n="$(basename "$f" .sh)"; [ "$n" = "lib" ] && continue
+      printf '  %-16s %s\n' "$n" "$(sed -n 's/^# about: //p' "$f" | head -1)"
+    done ;;
+  static)
+    dir="${1:-.}"; rc=0; ran=0
+    for n in rsync-excludes env-eval remote-creds git-sha; do
+      bash "$CHECKS/$n.sh" --dir "$dir"; r=$?
+      [ $r -eq 1 ] && rc=1; [ $r -eq 2 ] || ran=$((ran+1))
+    done
+    [ $ran -gt 0 ] || echo "vf-check static: every check skipped; nothing in $dir was scanned" >&2
+    exit $rc ;;
+  *)
+    [ "$cmd" != lib ] && [ -f "$CHECKS/$cmd.sh" ] || { echo "vf-check: no check named '$cmd' (try: vf-check list)" >&2; exit 2; }
+    exec bash "$CHECKS/$cmd.sh" "$@" ;;
+esac

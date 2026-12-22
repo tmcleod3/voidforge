@@ -1,0 +1,118 @@
+#!/usr/bin/env bash
+# vf-mission — VoidForge campaign state. "Done" is something this script prints, not a claim.
+#   list | next | hash <M> | approve | start <M> | pause | run <M> | block <M> "<why>" | ack <M> | claims
+# State: .voidforge/campaign/{PRD.md,missions.md,approved,ledger.jsonl,active,blocked}
+# approve and ack read from /dev/tty: a human in a real terminal, never the agent's shell.
+set -u
+VM="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+top="$(git rev-parse --show-toplevel 2>/dev/null)" && cd "$top"
+D=".voidforge/campaign"; M="$D/missions.md"; L="$D/ledger.jsonl"; A="$D/approved"; B="$D/blocked"
+die() { echo "vf-mission: $*" >&2; exit 2; }
+sha() { if command -v shasum >/dev/null; then shasum -a 256; else sha256sum; fi | cut -c1-16; }
+ids() { [ -f "$M" ] || die "no $M (run /voidforge-campaign:campaign to plan missions)"; grep -oE '^## M[0-9]+[a-z]?' "$M" | cut -c4-; }
+block_of() { # print the done_when commands of mission $1 (non-empty, non-comment lines)
+  awk -v id="$1" '
+    /^## M[0-9]+[a-z]?/ { cur = $2; sub(/[^A-Za-z0-9].*/, "", cur) }
+    cur == id && /^```done_when[[:space:]]*$/ { inb = 1; next }
+    inb && /^```/ { inb = 0; next }
+    inb && cur == id && $0 !~ /^[[:space:]]*(#|$)/ { print }' "$M"
+}
+hash_of() { block_of "$1" | sha; }
+approved_hash() { [ -f "$A" ] && awk -v id="$1" '$1 == id { h = $2 } END { print h }' "$A"; }
+last() { [ -f "$L" ] && grep "\"mission\":\"$1\"" "$L" | tail -1; }
+status_of() {
+  if [ -f "$B" ] && awk -F'\t' -v id="$1" '$1 == id && $2 == "acked" { f = 1 } END { exit !f }' "$B"; then echo BLOCKED-ACKED; return; fi
+  if [ -f "$B" ] && awk -F'\t' -v id="$1" '$1 == id && $2 == "pending" { f = 1 } END { exit !f }' "$B"; then echo BLOCKED-PENDING; return; fi
+  case "$(last "$1")" in *'"result":"PASS"'*) echo PASS ;; *'"result":"FAIL"'*) echo FAIL ;; *) echo pending ;; esac
+}
+tty_confirm() { # tty_confirm "<prompt>" — require a human at a terminal
+  { exec 3</dev/tty; } 2>/dev/null || die "this step needs a human in a real terminal. Run it yourself: $VM $*"
+  printf '%s [y/N] ' "$1" > /dev/tty; read -r ans <&3; exec 3<&-
+  case "$ans" in y|Y|yes) return 0 ;; *) echo "not confirmed"; exit 1 ;; esac
+}
+mkdir -p "$D"
+cmd="${1:-list}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  list)
+    for id in $(ids); do
+      ah="$(approved_hash "$id")"; ap=no; [ -n "$ah" ] && { [ "$ah" = "$(hash_of "$id")" ] && ap=yes || ap=CHANGED; }
+      printf '%-5s %-16s approved:%-8s checks:%s\n' "$id" "$(status_of "$id")" "$ap" "$(block_of "$id" | grep -c .)"
+    done ;;
+  next)
+    for id in $(ids); do case "$(status_of "$id")" in PASS|BLOCKED-ACKED) ;; *) echo "$id"; exit 0 ;; esac; done
+    echo "ALL-DONE" ;;
+  hash) [ -n "${1:-}" ] || die "usage: hash <M>"; hash_of "$1" ;;
+  approve)
+    for id in $(ids); do
+      printf '\n%s done_when:\n' "$id" > /dev/tty 2>/dev/null || true
+      block_of "$id" | sed 's/^/    /' > /dev/tty 2>/dev/null || true
+    done
+    tty_confirm "Approve these done_when blocks as the exam for every mission above?"
+    { for id in $(ids); do echo "$id $(hash_of "$id")"; done; } > "$A"
+    echo "approved $(ids | wc -l | tr -d ' ') missions → $A" ;;
+  start)
+    id="${1:-}"; [ -n "$id" ] || die "usage: start <M>"
+    ids | grep -qx "$id" || die "no mission $id in $M"
+    [ "$(approved_hash "$id")" = "$(hash_of "$id")" ] || die "$id done_when is not approved (or changed). A human must run in their own terminal: $VM approve"
+    echo "$id" > "$D/active"; echo "active: $id (the Stop hook now holds the session until $id passes or is blocked)" ;;
+  pause)
+    a="$(cat "$D/active" 2>/dev/null)"; rm -f "$D/active"
+    [ -n "$a" ] && printf '{"ts":"%s","mission":"%s","result":"PAUSED"}\n' "$(date -u +%FT%TZ)" "$a" >> "$L"
+    echo "no active mission${a:+ ($a paused; recorded in the ledger)}" ;;
+  run)
+    id="${1:-}"; [ -n "$id" ] || die "usage: run <M>"
+    ids | grep -qx "$id" || die "no mission $id in $M"
+    head="$(git rev-parse --short HEAD 2>/dev/null)" || die "not a git repo with commits"
+    fail() { echo "$id FAIL $1 @ $head"; shift; for x in "$@"; do echo "  - $x"; done
+             printf '{"ts":"%s","mission":"%s","result":"FAIL","sha":"%s","reason":"%s"}\n' "$(date -u +%FT%TZ)" "$id" "$head" "refused" >> "$L"; exit 1; }
+    n="$(block_of "$id" | grep -c .)"
+    [ "$n" -gt 0 ] || fail "0/0" "mission has zero checks; a mission cannot pass with nothing to prove"
+    ah="$(approved_hash "$id")"
+    [ -n "$ah" ] || fail "0/$n" "done_when was never approved (human, in their own terminal: $VM approve)"
+    [ "$ah" = "$(hash_of "$id")" ] || fail "0/$n" "done_when changed since approval; the exam cannot be edited by the builder (human, in their own terminal: $VM approve)"
+    dirty="$(git status --porcelain -- . ':(exclude).voidforge' 2>/dev/null | head -5)"
+    [ -z "$dirty" ] || fail "0/$n" "uncommitted changes: one mission, one commit. Commit first:" "$(printf '%s' "$dirty" | tr '\n' ' ')"
+    if [ -f "$L" ]; then
+      other="$(grep '"result":"PASS"' "$L" | grep "\"sha\":\"$head\"" | grep -v "\"mission\":\"$id\"" | tail -1 | sed -E 's/.*"mission":"([^"]+)".*/\1/')"
+      [ -z "$other" ] || fail "0/$n" "HEAD $head already passed $other; commit this mission's own work"
+    fi
+    pass=0; fails=""; i=0; log="$D/last-run-$id.log"; : > "$log"
+    while IFS= read -r c; do
+      i=$((i+1)); printf '\n$ %s\n' "$c" >> "$log"
+      if bash -c "$c" >> "$log" 2>&1 < /dev/null; then pass=$((pass+1)); else fails="$fails
+  - [$i] $c"; fi
+    done <<EOF
+$(block_of "$id")
+EOF
+    res=FAIL; [ "$pass" -eq "$n" ] && res=PASS
+    printf '{"ts":"%s","mission":"%s","result":"%s","passed":%d,"total":%d,"sha":"%s"}\n' "$(date -u +%FT%TZ)" "$id" "$res" "$pass" "$n" "$head" >> "$L"
+    echo "$id $res $pass/$n @ $head"
+    if [ $res = FAIL ]; then printf 'failing:%s\n  (output: %s)\n' "$fails" "$log"; exit 1; fi
+    [ -f "$D/active" ] && [ "$(cat "$D/active")" = "$id" ] && rm -f "$D/active"
+    exit 0 ;;
+  block)
+    id="${1:-}"; why="${2:-}"; [ -n "$id" ] && [ -n "$why" ] || die 'usage: block <M> "<why it cannot be done here>"'
+    printf '%s\tpending\t%s\t%s\n' "$id" "$(date -u +%FT%TZ)" "$why" >> "$B"
+    echo "$id BLOCKED (pending): $why"
+    echo "A human must acknowledge in their own terminal: $VM ack $id" ;;
+  ack)
+    id="${1:-}"; [ -n "$id" ] || die "usage: ack <M>"
+    ids | grep -qx "$id" || die "no mission $id in $M"
+    [ -f "$B" ] && awk -F'\t' -v id="$id" '$1 == id && $2 == "pending" { f = 1 } END { exit !f }' "$B" || die "$id has no pending block"
+    awk -F'\t' -v id="$id" '$1 == id && $2 == "pending" { r = $4 } END { print "reason: " r }' "$B"
+    tty_confirm "Accept $id as BLOCKED (it will count as not built)?"
+    awk -F'\t' -v OFS='\t' -v id="$id" '$1 == id && $2 == "pending" { $2 = "acked" } { print }' "$B" > "$B.tmp" && mv "$B.tmp" "$B"
+    [ -f "$D/active" ] && [ "$(cat "$D/active")" = "$id" ] && rm -f "$D/active"
+    echo "$id BLOCKED (acknowledged)" ;;
+  claims)
+    prd="$D/PRD.md"; [ -f "$prd" ] || die "no $prd"
+    printf '%-6s %-34s %-10s %s\n' REQ MISSION STATUS REQUIREMENT
+    grep -E '^[[:space:]]*[-*][[:space:]]*\[R[0-9]+\]' "$prd" | while IFS= read -r line; do
+      r="$(printf '%s' "$line" | grep -oE 'R[0-9]+' | head -1)"; text="$(printf '%s' "$line" | sed -E 's/^[^]]*\][[:space:]]*//' | cut -c1-60)"
+      ms="$(awk -v r="$r" '/^## M[0-9]+[a-z]?/ { cur = $2; sub(/[^A-Za-z0-9].*/, "", cur) } /^covers:/ { line = $0; gsub(/[ ,]+/, " ", line); line = line " "; if (index(line, " " r " ")) print cur }' "$M" | tr '\n' ' ')"
+      if [ -z "$ms" ]; then st="UNMAPPED"; else st=PASS
+        for m in $ms; do s="$(status_of "$m")"; case "$s" in PASS) ;; BLOCKED-ACKED) [ $st = PASS ] && st=BLOCKED ;; *) st=OPEN ;; esac; done; fi
+      printf '%-6s %-34s %-10s %s\n' "$r" "${ms:--}" "$st" "$text"
+    done ;;
+  *) sed -n '2,6p' "$0"; exit 2 ;;
+esac
