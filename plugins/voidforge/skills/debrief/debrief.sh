@@ -48,6 +48,8 @@ case "${1:-}" in
     # next ID: highest existing number for this prefix across the corpus and the target
     n="$(cat "$corpus_dir"/*.md "$prules"/voidforge-personal-*.md "$target" 2>/dev/null | grep -oE "^### $prefix-[0-9]+" | grep -oE '[0-9]+$' | sort -n | tail -1)"
     id="$(printf '%s-%02d' "$prefix" $(( 10#${n:-0} + 1 )))"
+    head1="$(grep -m1 '^### ' "$src")"
+    case "$head1" in "### "*" · "*) ;; *) echo "debrief: $src needs a heading like '### NEW · <title>' (first '### ' line was: ${head1:-none})" >&2; exit 2 ;; esac
     { echo; sed "1,/^### /s/^### [^·]*·/### $id ·/" "$src"; } >> "$target"
     echo "Added $id to $target" ;;
   stats)

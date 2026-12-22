@@ -22,13 +22,14 @@ case "$cmd" in
       printf '  %-16s %s\n' "$n" "$(sed -n 's/^# about: //p' "$f" | head -1)"
     done ;;
   static)
-    dir="${1:-.}"; rc=0
+    dir="${1:-.}"; rc=0; ran=0
     for n in rsync-excludes env-eval remote-creds git-sha; do
       bash "$CHECKS/$n.sh" --dir "$dir"; r=$?
-      [ $r -eq 1 ] && rc=1
+      [ $r -eq 1 ] && rc=1; [ $r -eq 2 ] || ran=$((ran+1))
     done
+    [ $ran -gt 0 ] || echo "vf-check static: every check skipped; nothing in $dir was scanned" >&2
     exit $rc ;;
   *)
-    [ -f "$CHECKS/$cmd.sh" ] || { echo "vf-check: no check named '$cmd' (try: vf-check list)" >&2; exit 2; }
+    [ "$cmd" != lib ] && [ -f "$CHECKS/$cmd.sh" ] || { echo "vf-check: no check named '$cmd' (try: vf-check list)" >&2; exit 2; }
     exec bash "$CHECKS/$cmd.sh" "$@" ;;
 esac

@@ -180,6 +180,42 @@ expect_rc 2 "ack refuses without a terminal" bash "$VM" ack M3
 PR="$C/hooks/protect.sh"
 [ "$(decision "$PR" 'echo x > .voidforge/campaign/approved')" = ask ] && ok "protect: asks on direct write to approved" || bad "protect write"
 [ "$(decision "$PR" 'cat .voidforge/campaign/ledger.jsonl')" = - ] && ok "protect: reads pass" || bad "protect read"
+[ "$(decision "$PR" '(sleep 2; printf "y\n") | script -q /dev/null bash vf-mission approve')" = ask ] && ok "protect: asks on pty-wrapped approve" || bad "protect pty approve"
+[ "$(decision "$PR" 'vf-mission ack M1')" = ask ] && ok "protect: asks on ack" || bad "protect ack"
+[ "$(decision "$PR" 'bash /x/bin/vf-mission pause')" = ask ] && ok "protect: asks on pause" || bad "protect pause"
+[ "$(decision "$PR" 'cd .voidforge/campaign && echo "M1 abc" > approved')" = ask ] && ok "protect: asks on cd-then-write" || bad "protect cd write"
+[ "$(decision "$PR" 'bash /x/bin/vf-mission run M1')" = - ] && ok "protect: run passes" || bad "protect run"
+
+echo "review fixes"
+mkdir -p "$T/rf" && cd "$T/rf" && git init -q && git config user.email t@t && git config user.name t
+printf '# m\n## M1: colon title\ncovers: R1\n```done_when\ntrue\n```\n' > m.md; mkdir -p .voidforge/campaign; cp m.md .voidforge/campaign/missions.md
+bash "$VM" list | grep -q 'checks:1' && ok "mission heading with colon keeps its checks" || bad "colon heading" "$(bash "$VM" list)"
+printf '#!/bin/sh\nrsync -az --delete ./ host:/srv\n' > deploy.sh
+expect_rc 1 "static scans untracked deploy script" bash "$P/bin/vf-check" static .
+rm deploy.sh; mkdir -p .github/workflows; printf "if: github.ref == 'refs/heads/main'\nrun: cat package.json\n" > .github/workflows/ci.yml; git add -A; git commit -qm ci
+expect_rc 0 "git-sha ignores CI yaml" bash "$P/checks/git-sha.sh" --dir .
+mkdir -p "$T/ng" && printf "const s = fs.readFileSync('.git/refs/heads/main')\n" > "$T/ng/x.js"
+expect_rc 1 "git-sha fails with trailing slash dir" bash "$P/checks/git-sha.sh" --dir "$T/ng/"
+printf 'eval $(cat .env | sed "s/^/export /")\n' > "$T/e.sh"
+expect_rc 1 "env-eval catches eval cat .env" bash "$P/checks/env-eval.sh" "$T/e.sh"
+expect_rc 2 "vf-check rejects lib" bash "$P/bin/vf-check" lib
+mkdir -p "$T/sg" && cd "$T/sg" && git init -q && git config user.email t@t && git config user.name t && b1="$(git symbolic-ref --short HEAD)"
+echo a > a && git add a && git commit -qm a && git checkout -qb f && mkdir x && echo y > x/deploy.sh && echo z > deploy.sh && git add -A && git commit -qm f
+bash "$P/skills/review/scope.sh" "$b1" | grep -q "matched_rules:.*deploy" && ok "scope globs not expanded against cwd" || bad "scope set -f"
+H2="$T/home2"; mkdir -p "$H2/.claude/rules"; echo mine > "$H2/.claude/rules/voidforge-auth.md"; ln -s /elsewhere/mine.md "$H2/.claude/rules/voidforge-personal-x.md"
+HOME="$H2" VF_HOME="$H2/.voidforge" CLAUDE_RULES_DIR="$H2/.claude/rules" bash "$P/bin/vf-install" --quiet 2>/dev/null; rc=$?
+[ $rc -ne 0 ] && [ -L "$H2/.claude/rules/voidforge-deploy.md" ] && [ -x "$H2/.voidforge/bin/vf-check" ] && ok "install continues past a blocked file, exits non-zero" || bad "install continue (rc=$rc)"
+HOME="$H2" VF_HOME="$H2/.voidforge" CLAUDE_RULES_DIR="$H2/.claude/rules" bash "$P/bin/vf-install" --uninstall --quiet
+[ -L "$H2/.claude/rules/voidforge-personal-x.md" ] && [ -f "$H2/.claude/rules/voidforge-auth.md" ] && ok "uninstall keeps personal symlinks and user files" || bad "uninstall personal"
+printf '### NEW - no dot\n- **Trigger:** x\n' > "$T/badl.md"
+expect_rc 2 "debrief add rejects heading without ·" bash "$P/skills/debrief/debrief.sh" add data "$T/badl.md"
+cd "$T"; rm -rf "$T/cx"; bash "$R/tools/export-codex.sh" "$T/cx" >/dev/null 2>&1 && [ -x "$T/cx/voidforge/bin/vf-mission" ] && (cd /; bash "$T/cx/voidforge/skills/lessons/find.sh" rsync | grep -q VF-01) && ok "codex export: helpers find the corpus" || bad "codex export"
+mkdir -p "$T/uh/home/.claude" "$T/uh/p/.claude/agents" "$T/uh/p/docs/mine"; cp "$R/archive/v23/.claude/agents/batman-qa.md" "$T/uh/p/.claude/agents/"
+printf '{"hooks":{"PreToolUse":[{"matcher":"Agent","hooks":[{"type":"command","command":"bash scripts/surfer-gate/check.sh"}]}]}}' > "$T/uh/p/.claude/settings.json"
+printf '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash x/context-awareness-hook.sh"}]}]}}' > "$T/uh/home/.claude/settings.json"
+HOME="$T/uh/home" bash "$R/tools/unhook-v23.sh" --apply --remove-files "$T/uh/p" >/dev/null 2>&1
+! grep -q surfer-gate "$T/uh/p/.claude/settings.json" && grep -q context-awareness "$T/uh/home/.claude/settings.json" && [ -d "$T/uh/p/docs/mine" ] && [ ! -e "$T/uh/p/.claude/agents/batman-qa.md" ] \
+  && ok "unhook: DIR-scoped, leaves user settings and unrelated empty dirs" || bad "unhook scope"
 
 echo "lint"
 expect_rc 0 "tools/lint.sh" bash "$R/tools/lint.sh"

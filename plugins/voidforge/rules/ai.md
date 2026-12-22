@@ -5,10 +5,14 @@ paths:
   - "**/ai/**"
   - "**/llm/**"
   - "**/*llm*"
-  - "**/agents/**"
+  - "**/agents/**/*.ts"
+  - "**/agents/**/*.py"
+  - "**/agents/**/*.js"
   - "**/*openai*"
   - "**/*anthropic*"
-  - "**/*claude*"
+  - "**/*claude*.ts"
+  - "**/*claude*.py"
+  - "**/*claude*.js"
 ---
 
 # VoidForge field lessons: LLM features

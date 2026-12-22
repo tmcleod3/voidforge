@@ -16,7 +16,7 @@ vf_skip() { printf 'SKIP  %-15s %s\n' "$1" "$2"; }
 vf_scripts() {
   local d="$1"
   if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    git -C "$d" ls-files -- '*.sh' '*.bash' 'Makefile' '*/Makefile' '*.yml' '*.yaml' 'Procfile' '*deploy*' \
+    git -C "$d" ls-files --cached --others --exclude-standard -- '*.sh' '*.bash' 'Makefile' '*/Makefile' '*.yml' '*.yaml' 'Procfile' '*deploy*' \
       | sed "s|^|$d/|" | sort -u
   else
     find "$d" \( -name node_modules -o -name .git \) -prune -o -type f \

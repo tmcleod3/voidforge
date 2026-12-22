@@ -16,9 +16,11 @@ v24 is a rebuild. v23 was a methodology framework: 264 agents, 33 commands, and 
 | **`/voidforge:review`** | Runs native review first, then lesson-seeded lenses, a refuter on every Critical/High, and verify-the-fix. Prints the agent budget up front. | — |
 | **`/voidforge:ux`** | Screenshots at 375, 768 and 1440 px, including forced API 500s, and reads every one. | — |
 | **`/voidforge:cast`** | The personality layer: names every sub-agent after a character from nine universes (Kenobi, Galadriel, Spock, Kusanagi…). Costs about 120 tokens. | — |
-| **voidforge-campaign** (optional) | PRD → missions with `done_when` shell checks. A Stop hook holds the session until `vf-mission` prints `M3 PASS 5/5 @ sha`. | Deterministic |
+| **voidforge-campaign** (optional) | PRD → missions with `done_when` shell checks. A Stop hook holds the session until `vf-mission` prints `M3 PASS 5/5 @ sha`. Approving the checks, accepting a block and pausing are yours: a hook asks you before the agent runs them, and approval reads from your terminal. That is a permission prompt, not cryptography; in bypass-permissions mode it is only as strong as the agent's instructions. | Deterministic |
 
 ## Install
+
+Requires `jq` (the hooks do nothing without it; `/voidforge:setup` warns if it is missing).
 
 ```bash
 claude plugin marketplace add tmcleod3/voidforge      # or a local checkout path
@@ -26,14 +28,17 @@ claude plugin install voidforge@voidforge
 claude plugin install voidforge-campaign@voidforge    # optional
 ```
 
-Then, once, inside Claude Code: `/voidforge:setup` (maintainers: `/voidforge:setup --repo ~/Projects/voidforge`). This links the rules into `~/.claude/rules/` and puts `vf-check` at `~/.voidforge/bin/`. Nothing is written into your projects.
+Then, once, inside Claude Code: `/voidforge:setup` (maintainers: `/voidforge:setup --repo <path to your clone>`). This links the rules into `~/.claude/rules/` and puts `vf-check` at `~/.voidforge/bin/`. Nothing is written into your projects.
 
 **Wire the checks into each deploy script.** This is the step that makes them independent of any model:
 
 ```bash
-"$HOME/.voidforge/bin/vf-check" static . || exit 1                     # before deploy
-"$HOME/.voidforge/bin/vf-check" spa-probe "$URL" /api/health '"ok":true' # after deploy
+VF="$HOME/.voidforge/bin/vf-check"   # absent in CI or on a machine without the plugin: the guard skips
+if [ -x "$VF" ]; then "$VF" static . || exit 1; fi                        # before deploy
+if [ -x "$VF" ]; then "$VF" spa-probe "$URL" /api/health '"ok":true' || exit 1; fi  # after deploy
 ```
+
+For CI, pin a clone of this repo and call `plugins/voidforge/bin/vf-check` from it.
 
 ## Checks
 
@@ -67,6 +72,8 @@ There are three tiers, nearest first:
 The honest caveat: this corpus is one developer's stack, heavy on VPS + Cloudflare + systemd + Postgres RLS. It shows that delivery works; it does not yet show that the corpus generalises.
 
 ## Moving off v23
+
+From a clone of this repo (the script needs `archive/v23/`). With no DIRs it scans git repos under `~/Projects` and your user settings; pass DIRs to limit it.
 
 ```bash
 tools/unhook-v23.sh                    # dry-run: which projects still load the gate / contextmeter / thumper hooks

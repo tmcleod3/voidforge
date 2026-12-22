@@ -20,15 +20,22 @@ while [ $# -gt 0 ]; do
 done
 say() { [ $quiet -eq 1 ] || echo "$@"; }
 
-link() { # link TARGET LINKPATH — refuse to replace anything that is not our own symlink
-  if [ -L "$2" ]; then ln -sfn "$1" "$2"
-  elif [ -e "$2" ]; then echo "vf-install: $2 exists and is not a symlink; leaving it alone" >&2; return 1
+ours() { # ours LINK — a symlink that points at a VoidForge corpus file or vf-check
+  [ -L "$1" ] || return 1
+  case "$(readlink "$1")" in */plugins/voidforge/rules/*.md|*/voidforge/*/rules/*.md|*/rules/"${1##*/voidforge-}"|*/bin/vf-check) return 0 ;; esac
+  return 1
+}
+warn=0
+link() { # link TARGET LINKPATH — replace only our own symlink; never a file or someone else's link
+  if ours "$2"; then ln -sfn "$1" "$2"
+  elif [ -e "$2" ] || [ -L "$2" ]; then echo "vf-install: $2 exists and is not a VoidForge link; leaving it alone" >&2; warn=1
   else ln -s "$1" "$2"; fi
 }
 
 if [ $mode = uninstall ]; then
   for p in "$RULES"/voidforge-*.md "$VF_HOME/bin/vf-check"; do
-    [ -L "$p" ] && rm "$p" && say "removed $p"
+    case "$p" in */voidforge-personal-*) continue ;; esac
+    ours "$p" && rm "$p" && say "removed $p"
   done
   say "Kept $RULES/voidforge-personal-*.md, fired.log and saves.log (your data)."
   exit 0
@@ -37,7 +44,8 @@ fi
 mkdir -p "$RULES" "$VF_HOME/bin"
 for f in "$ROOT"/rules/*.md; do link "$f" "$RULES/voidforge-$(basename "$f")"; done
 for l in "$RULES"/voidforge-*.md; do  # drop links to areas no longer shipped
-  [ -L "$l" ] && [ ! -e "$l" ] && rm "$l"
+  case "$l" in */voidforge-personal-*) continue ;; esac
+  ours "$l" && [ ! -e "$l" ] && rm "$l"
 done
 link "$ROOT/bin/vf-check" "$VF_HOME/bin/vf-check"
 touch "$VF_HOME/fired.log" "$VF_HOME/saves.log"
@@ -46,9 +54,11 @@ if [ -n "$repo" ]; then
   printf 'repo=%s\n' "$(cd "$repo" && pwd)" > "$VF_HOME/config"
 fi
 [ -f "$VF_HOME/installed" ] || date -u +%Y-%m-%dT%H:%M:%SZ > "$VF_HOME/installed"
+command -v jq >/dev/null 2>&1 || { echo "vf-install: jq not found. The guard, campaign and logging hooks need it and do nothing without it. Install jq (brew install jq / apt install jq)." >&2; warn=1; }
 say "VoidForge installed:"
 say "  rules     $RULES/voidforge-<area>.md -> $ROOT/rules ($(grep -h '^### ' "$ROOT"/rules/*.md | wc -l | tr -d ' ') lessons)"
 say "  personal  $RULES/voidforge-personal-<area>.md (written by /voidforge:debrief)"
 say "  checks    $VF_HOME/bin/vf-check"
 [ -f "$VF_HOME/config" ] && say "  corpus    debrief writes to $(sed -n 's/^repo=//p' "$VF_HOME/config")"
+[ $warn -eq 0 ] || { echo "vf-install: finished with warnings (see above)" >&2; exit 1; }
 exit 0

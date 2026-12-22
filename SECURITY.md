@@ -18,24 +18,21 @@ You will receive a response within 48 hours acknowledging receipt.
 
 ## Scope
 
-Security issues in VoidForge include:
-- **Vault encryption** — weaknesses in AES-256-GCM, scrypt KDF, or key management
-- **TOTP implementation** — bypass, replay, or timing attacks
-- **Socket API authentication** — session token, vault password, or TOTP verification bypass
-- **Command injection** — shell injection via notification functions, provisioner scripts, or deploy commands
-- **SSRF** — the site scanner fetching internal/private URLs
-- **Financial safety tiers** — bypassing budget limits or spend authorization
-- **Cross-site attacks** — XSS, CSRF, or CORS misconfiguration in the Danger Room
+VoidForge v24 is shell scripts, markdown and Claude Code hooks that run on your machine. Security issues include:
+- **Guard hook bypass** (`plugins/voidforge/hooks/guard.sh`): a data-loss command it is meant to ask about that runs without a prompt.
+- **Campaign integrity** (`plugins/voidforge-campaign/`): an agent approving its own `done_when` checks, acknowledging its own block, or editing the ledger without a human prompt.
+- **Command injection** in `vf-check`, `vf-mission`, the skill helper scripts, or the hooks, through file names, file contents or hook input.
+- **Unexpected writes**: `vf-install`, `unhook-v23.sh` or `debrief.sh` writing, replacing or deleting anything outside what their headers say they touch.
+- **Lesson content** that would steer an agent into an unsafe action.
 
 Out of scope:
-- Issues in projects built WITH VoidForge (those are the user's responsibility)
-- Social engineering attacks against the methodology (e.g., tricking an agent into writing bad code)
-- Denial of service against the local daemon (it runs on your own machine)
+- Issues in projects built with VoidForge (those are yours).
+- The v23 code under `archive/v23/`, which is no longer maintained.
+- Anything that requires the attacker to already control your shell or your Claude Code settings.
 
 ## Supported Versions
 
 | Version | Supported |
 |---------|-----------|
-| 12.x | Yes |
-| 11.x | Security fixes only |
-| < 11.0 | No |
+| 24.x | Yes |
+| < 24 | No (archived at tag `v23-final`) |

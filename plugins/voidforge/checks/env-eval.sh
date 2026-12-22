@@ -9,7 +9,7 @@ else
   files=("$@")
 fi
 [ ${#files[@]} -gt 0 ] || { vf_skip env-eval "no files to scan"; exit 2; }
-pat='eval[[:space:]]+"?export|export[[:space:]]+\$\((cat|grep|sed)[^)]*\.env|xargs[^|]*<[[:space:]]*[^[:space:]]*\.env|\.env[^|]*\|[[:space:]]*xargs'
+pat='eval[[:space:]]+"?export|eval[^#]*\.env|export[[:space:]]+\$\((cat|grep|sed)[^)]*\.env|xargs[^|]*<[[:space:]]*[^[:space:]]*\.env|\.env[^|]*\|[[:space:]]*xargs'
 bad=0
 for f in "${files[@]}"; do
   [ -f "$f" ] || continue

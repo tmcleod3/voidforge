@@ -5,8 +5,15 @@ trap 'exit 0' ERR
 in="$(cat)"
 tool="$(printf '%s' "$in" | jq -r '.tool_name // empty' 2>/dev/null)"
 s="$(printf '%s' "$in" | jq -r '[.tool_input.file_path, .tool_input.command] | map(select(. != null)) | join(" ")' 2>/dev/null)"
+ask() { jq -cn --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"ask",permissionDecisionReason:$r}}'; exit 0; }
+# The human-only steps: approve, ack and pause belong in the human's own terminal. A pty wrapper
+# (script, expect, unbuffer) would let the agent fake the terminal, so ask whatever the wrapping.
+if printf '%s' "$s" | grep -Eq 'vf-mission([^;&|]*)[[:space:]](approve|ack|pause)([[:space:]]|$)'; then
+  ask "VoidForge campaign: approve, ack and pause are the human's decisions. Allow only if you typed this request yourself."
+fi
 case "$s" in
-  *.voidforge/campaign/approved*|*.voidforge/campaign/ledger.jsonl*|*.voidforge/campaign/blocked*) ;;
+  *campaign/approved*|*campaign/ledger.jsonl*|*campaign/blocked*) ;;
+  *voidforge/campaign*|*"cd .voidforge"*|*"cd campaign"*) case "$s" in *approved*|*ledger*|*blocked*) ;; *) exit 0 ;; esac ;;
   *) exit 0 ;;
 esac
 if [ -n "$(printf '%s' "$in" | jq -r '.tool_input.command // empty' 2>/dev/null)" ]; then
@@ -16,5 +23,4 @@ if [ -n "$(printf '%s' "$in" | jq -r '.tool_input.command // empty' 2>/dev/null)
      ! printf '%s' "$s" | grep -Eq '[;&|>]'; then exit 0; fi
 fi
 : "$tool"
-jq -cn '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"ask",permissionDecisionReason:"VoidForge campaign: this writes the approved done_when hashes, the ledger or the block list directly. Only vf-mission should write these, and approval needs a human terminal. Approve only if you are changing the exam yourself."}}'
-exit 0
+ask "VoidForge campaign: this writes the approved done_when hashes, the ledger or the block list directly. Only vf-mission should write these, and approval needs a human terminal. Approve only if you are changing the exam yourself."

@@ -24,7 +24,7 @@ v23's orchestration layer now exists natively in Claude Code: sub-agents, workfl
 - **Kept**: the characters, as a cast layer (about 120 tokens per session, toggled with `/voidforge:cast off`).
 - **Removed**:
   - the Silver Surfer gate;
-  - 262 agent definitions;
+  - 264 agent definitions;
   - 33 commands;
   - the 331-line CLAUDE.md;
   - contextmeter (#407, #408);

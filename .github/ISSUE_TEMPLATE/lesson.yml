@@ -25,6 +25,9 @@ body:
     id: notthis
     attributes: { label: Not this, description: "Nearby cases it does not apply to" }
   - type: textarea
+    id: check
+    attributes: { label: Check, description: "A short shell command that detects the trap, if one exists (candidate vf-check)" }
+  - type: textarea
     id: source
     attributes: { label: Source, description: "Generic context only: no hostnames, IPs, emails, org names or secrets" }
     validations: { required: true }

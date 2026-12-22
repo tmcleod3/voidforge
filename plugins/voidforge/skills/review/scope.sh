@@ -25,10 +25,12 @@ matched=""
 for rf in "$rules"/*.md; do
   globs="$(awk 'NR==1&&/^---$/{f=1;next} f&&/^---$/{exit} f&&/^ *- /{sub(/^ *- *"?/,""); sub(/"? *$/,""); print}' "$rf")"
   hit=0
+  set -f
   for g in $globs; do
     re="^$(glob_re "$g")\$"
     printf '%s\n' "$files" | grep -Eq "$re" && { hit=1; break; }
   done
+  set +f
   [ $hit -eq 1 ] && matched="$matched $(basename "$rf" .md)"
 done
 
