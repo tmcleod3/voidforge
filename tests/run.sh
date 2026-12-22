@@ -56,14 +56,18 @@ echo "guard hook"
 G="$P/hooks/guard.sh"
 for c in 'rsync -az --delete ./ h:/app' 'rm -rf /var/lib/postgresql' 'sudo rm -rf public/uploads' 'psql -c "DROP TABLE users"' \
          'psql "$U" -c "delete from orders;"' 'git push --force origin main' 'git push -f' 'pkill -f server.js' \
-         'docker compose down -v' 'fuser -k 3000/tcp' 'npx prisma migrate reset'; do
+         'docker compose down -v' 'fuser -k 3000/tcp' 'npx prisma migrate reset' 'rm -rf "$HOME"' \
+         'git -C repo push --force' 'git push -fu origin main' 'kill -9 $(lsof -ti:3000)' 'kill $(lsof -i :3000 -t)' \
+         'pkill -9 -f node' 'rsync -a --del ./ h:/app' 'rsync -aN --delete ./ h:/app'; do
   [ "$(decision "$G" "$c")" = ask ] && ok "asks: $c" || bad "should ask: $c"
 done
 for c in 'rsync -az --delete --exclude uploads ./ h:/app' 'rsync -azn --delete ./ h:/app' 'rm -rf node_modules dist .next' \
          'psql -c "delete from orders where id=1"' 'git push --force-with-lease' 'git push origin main' "pkill -f '[s]erver.js'" \
-         'ls -la' 'docker compose down'; do
+         'ls -la' 'docker compose down' 'pkill -F /run/app.pid' 'grep -rn "DROP TABLE" migrations/' 'git push -u origin main'; do
   [ "$(decision "$G" "$c")" = - ] && ok "allows: $c" || bad "should allow: $c"
 done
+mkdir -p "$T/ro" && chmod 555 "$T/ro"; out="$(jq -cn '{tool_input:{command:"rm -rf /"}}' | VF_HOME="$T/ro" bash "$G" 2>&1)"; chmod 755 "$T/ro"
+printf '%s' "$out" | jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null 2>&1 && ok "asks even when the log is unwritable" || bad "guard log failure lost the prompt" "$out"
 out="$(printf '{not json' | bash "$G")"; [ $? -eq 0 ] && [ -z "$out" ] && ok "fails open on bad input" || bad "guard not fail-open"
 [ "$(wc -l < "$G")" -lt 80 ] && ok "guard under 80 lines" || bad "guard is $(wc -l < "$G") lines"
 
@@ -174,6 +178,12 @@ for i in 1 2 3; do out="$(jq -cn --arg d "$T/c" '{cwd:$d,stop_hook_active:true}'
 printf '%s' "$out" | jq -e '.decision == "block"' >/dev/null && ok "failing mission blocks stop" || bad "stop should block" "$out"
 out="$(jq -cn --arg d "$T/c" '{cwd:$d,stop_hook_active:true}' | bash "$S")"
 printf '%s' "$out" | jq -e '.systemMessage and (.decision == null)' >/dev/null && ok "gives up after 3 blocks at the same commit" || bad "stop loop cap" "$out"
+out="$(jq -cn --arg d "$T/c" '{cwd:$d,stop_hook_active:true}' | bash "$S")"
+[ -z "$out" ] && ok "after giving up, stays quiet until a new commit" || bad "stop re-armed after give-up" "$out"
+rm -f .voidforge/campaign/stop-blocks; mkdir -p sub
+out="$(jq -cn --arg d "$T/c/sub" '{cwd:$d}' | bash "$S")"
+printf '%s' "$out" | jq -e '.decision == "block"' >/dev/null && ok "blocks when cwd is a subfolder" || bad "stop from subfolder" "$out"
+rm -f .voidforge/campaign/stop-blocks
 bash "$VM" block M3 "no sandbox for it" >/dev/null; out="$(jq -cn --arg d "$T/c" '{cwd:$d}' | bash "$S")"
 printf '%s' "$out" | jq -e '.systemMessage | test("BLOCKED")' >/dev/null && ok "pending block lets session stop with a note" || bad "blocked stop" "$out"
 expect_rc 2 "ack refuses without a terminal" bash "$VM" ack M3
@@ -185,6 +195,12 @@ PR="$C/hooks/protect.sh"
 [ "$(decision "$PR" 'bash /x/bin/vf-mission pause')" = ask ] && ok "protect: asks on pause" || bad "protect pause"
 [ "$(decision "$PR" 'cd .voidforge/campaign && echo "M1 abc" > approved')" = ask ] && ok "protect: asks on cd-then-write" || bad "protect cd write"
 [ "$(decision "$PR" 'bash /x/bin/vf-mission run M1')" = - ] && ok "protect: run passes" || bad "protect run"
+for c in 'rm .voidforge/campaign/active' 'git checkout HEAD~1 -- .voidforge/campaign/approved' 'git stash push .voidforge/campaign/approved' \
+         'ln -sf /tmp/x .voidforge/campaign/approved' 'printf x | sponge .voidforge/campaign/approved' \
+         'vf-mission run M1 `cp /tmp/x .voidforge/campaign/approved`' 'vf-mission run M1 $(cp /tmp/x .voidforge/campaign/approved)'; do
+  [ "$(decision "$PR" "$c")" = ask ] && ok "protect asks: $c" || bad "protect should ask: $c"
+done
+[ "$(decision "$PR" 'cat .voidforge/campaign/ledger.jsonl 2>/dev/null')" = - ] && ok "protect: read with 2>/dev/null passes" || bad "protect 2>/dev/null"
 
 echo "review fixes"
 mkdir -p "$T/rf" && cd "$T/rf" && git init -q && git config user.email t@t && git config user.name t

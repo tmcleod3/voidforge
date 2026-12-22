@@ -5,19 +5,21 @@
 trap 'exit 0' ERR
 input="$(cat)"
 dir="$(printf '%s' "$input" | jq -r '.cwd // empty' 2>/dev/null)"; [ -n "$dir" ] && cd "$dir" 2>/dev/null
+top="$(git rev-parse --show-toplevel 2>/dev/null)" && cd "$top"   # the agent may have cd'd into a subfolder
 [ -f .voidforge/campaign/active ] || exit 0
 m="$(cat .voidforge/campaign/active)"; [ -n "$m" ] || exit 0
 vm="$(dirname "$0")/../bin/vf-mission"
-if grep -q "^$m	pending	" .voidforge/campaign/blocked 2>/dev/null; then
+if awk -F'\t' -v m="$m" '$1==m && $2=="pending"{f=1} END{exit !f}' .voidforge/campaign/blocked 2>/dev/null; then
   jq -cn --arg m "$m" '{systemMessage:("VoidForge: " + $m + " is BLOCKED pending your acknowledgement. Run: vf-mission ack " + $m)}'
   exit 0
 fi
-out="$(bash "$vm" run "$m" 2>&1)" && exit 0      # PASS clears the active mission
 head="$(git rev-parse --short HEAD 2>/dev/null || echo none)"
 cf=.voidforge/campaign/stop-blocks; prev="$(cat "$cf" 2>/dev/null || true)"
+[ "$prev" = "$head gaveup" ] && exit 0            # already gave up at this commit; wait for a new one
+out="$(bash "$vm" run "$m" 2>&1)" && exit 0      # PASS clears the active mission
 n=1; [ "${prev%% *}" = "$head" ] && n=$(( ${prev##* } + 1 ))
 if [ "$n" -gt 3 ]; then
-  rm -f "$cf"
+  echo "$head gaveup" > "$cf"
   jq -cn --arg m "$m" --arg o "$out" '{systemMessage:("VoidForge: " + $m + " still failing after 3 attempts with no new commit; letting the session stop. It is NOT done.\n" + $o)}'
   exit 0
 fi
