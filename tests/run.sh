@@ -92,8 +92,9 @@ bash "$D" save VF-01 "stopped rsync" >/dev/null && bash "$D" stats | grep -q "to
 printf '%s' "$(bash "$D" fired 1)" | grep -q "VF-01" && ok "fired lists today's entries for this project" || bad "fired"
 
 echo "review scope"
-cd "$T/p1" && git checkout -qb feat && mkdir -p src/auth && printf 'x\n' > src/auth/login.ts && printf 'echo y\n' >> deploy.sh; git add -A; git commit -qm feat
-out="$(bash "$P/skills/review/scope.sh" main 2>&1 || bash "$P/skills/review/scope.sh" master 2>&1)"
+cd "$T/p1" && b0="$(git symbolic-ref --short HEAD)" && git checkout -qb feat && mkdir -p src/auth && printf 'x\n' > src/auth/login.ts && printf 'echo y\n' >> deploy.sh; git add -A; git commit -qm feat
+out="$(bash "$P/skills/review/scope.sh" "$b0" 2>&1)"
+bash "$P/skills/review/scope.sh" no-such-branch >/dev/null 2>&1; [ $? -eq 2 ] && ok "scope rejects unknown base" || bad "scope unknown base"
 printf '%s' "$out" | grep -q "authz-session" && ok "scope selects authz lens for auth path" || bad "scope lens" "$out"
 printf '%s' "$out" | grep -q "matched_rules:.*auth" && ok "scope matches auth rules by glob" || bad "scope rules" "$out"
 printf '%s' "$out" | grep -q "matched_rules:.*deploy" && ok "scope matches deploy rules by glob" || bad "scope deploy rules" "$out"
