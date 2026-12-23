@@ -105,6 +105,8 @@ vf_proc_risk() {
         case "$t" in
           --) pat="${w[$i]-}"; i=$((i+1)); break;;
           -[0-9]*|-[A-Z][A-Z0-9]*[A-Z0-9]) ;;            # a signal: -9, -HUP, -KILL
+          --signal|--euid|--uid|--group|--session|--terminal|--pgroup|--parent|--pidfile|--ns|--nslist|--cgroup|--older)
+            i=$((i+1));;                                  # long option, value is the next word
           -*[FGgPUtusJ]) opts="$opts$t"; i=$((i+1));;     # takes a value: -u app, -F pidfile
           -?*) opts="$opts$t";;
           *) pat="$t"; break;;

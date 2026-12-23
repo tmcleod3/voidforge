@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ### Guard fixes from an outside review
 
 - **Fixed**: five guard mistakes, each confirmed by feeding the command to the guard as text.
-  - `pkill -f "[n]ext-server" Docker` passed. On macOS every word after the pattern is one more pattern, not only words starting with `-`; the guard now asks on any word there (redirections such as `>/dev/null 2>&1` excepted).
+  - `pkill -f "[n]ext-server" Docker` passed. On macOS every word after the pattern is one more pattern, not only words starting with `-`; the guard now asks on any word there (redirections such as `>/dev/null 2>&1` excepted). Long options that take the next word as their value (`--signal TERM`, `--euid`, `--uid`, `--group`, `--session`, `--terminal` and the like) are read as options, not as a pattern.
   - `(pkill -f "next-server" -n)` passed: commands inside `( )`, `$( )` and backticks are now judged like any other.
   - `fuser -n tcp 3000 -k` passed: `-k` now counts anywhere in the fuser command (VF-05).
   - `rm -f -r /etc/nginx` passed: the recursive flag now counts anywhere in the rm command (VF-14).
