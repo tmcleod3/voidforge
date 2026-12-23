@@ -244,6 +244,68 @@ mkdir -p "$T/lf/gh"; jq -cn '{tool_input:{command:"git push --force origin main"
 [ "$(cut -f3 "$T/lf/gh/fired.log")" = G-PUSH ] && ok "guard logs force-push as G-PUSH" || bad "guard force-push id" "$(cat "$T/lf/gh/fired.log")"
 grep -q 'never use it to write' "$P/agents/vf-lens.md" && ok "vf-lens states its Bash limits" || bad "vf-lens Bash note"
 
+echo "guard-exclude fixes"
+# 1. an exclude that protects nothing runtime (node_modules) must not satisfy the rsync guard or check
+[ "$(decision "$G" 'rsync -az --delete --exclude node_modules ./ h:/app')" = ask ] && ok "guard asks: --delete excluding only node_modules" || bad "guard node_modules-only exclude"
+[ "$(decision "$G" 'rsync -az --delete --exclude metadata.json ./ h:/app')" = ask ] && ok "guard: 'metadata' does not count as data" || bad "guard metadata"
+for c in "rsync -az --delete --exclude=.env --exclude node_modules ./ h:/app" "rsync -az --delete --filter='P uploads/' ./ h:/app" 'rsync -az --delete --exclude-from=.rsyncignore ./ h:/app'; do
+  [ "$(decision "$G" "$c")" = - ] && ok "guard allows: $c" || bad "guard should allow: $c"
+done
+mkdir -p "$T/gx" && printf 'rsync -az --delete \\\n  --exclude node_modules ./ h:/app\n' > "$T/gx/deploy.sh"
+expect_rc 1 "rsync-excludes fails when only node_modules is excluded" bash "$P/checks/rsync-excludes.sh" "$T/gx/deploy.sh"
+# 2. uninstall must stop the SessionStart sync from re-linking
+H3="$T/h3"; mkdir -p "$H3"; E3="HOME=$H3 VF_HOME=$H3/.voidforge CLAUDE_RULES_DIR=$H3/.claude/rules"
+env $E3 bash "$P/bin/vf-install" --quiet; env $E3 bash "$P/bin/vf-install" --uninstall --quiet; env $E3 bash "$P/hooks/sync.sh" </dev/null >/dev/null
+[ ! -e "$H3/.claude/rules/voidforge-deploy.md" ] && ok "after uninstall, the next session does not re-link" || bad "sync re-linked after uninstall"
+# 3. unhook --remove-files names what it will delete
+mkdir -p "$T/uh2/home/.claude" "$T/uh2/p/.claude/agents"; cp "$R/archive/v23/.claude/agents/batman-qa.md" "$T/uh2/p/.claude/agents/"
+out="$(HOME="$T/uh2/home" bash "$R/tools/unhook-v23.sh" --remove-files "$T/uh2/p" 2>&1)"
+printf '%s' "$out" | grep -q 'would remove.*\.claude/agents/batman-qa\.md' && [ -f "$T/uh2/p/.claude/agents/batman-qa.md" ] && ok "unhook dry run names each file it would delete" || bad "unhook listing" "$out"
+# 4. VF-16's stated limit matches redirect-loop's default
+want="$(sed -n 's/.*must be \([0-9]\) or fewer.*/\1/p' "$P/rules/host.md")"; have="$(sed -n 's/.*max="\${2:-\([0-9]\)}".*/\1/p' "$P/checks/redirect-loop.sh")"
+[ -n "$want" ] && [ "$want" = "$have" ] && ok "VF-16 text and redirect-loop agree ($have hops)" || bad "VF-16 says '${want:-?}', check allows '${have:-?}'"
+# 5. nothing claims the npm packages are already deprecated
+! grep -nE 'packages? .*(are|is) deprecated|^- \*\*Deprecated\*\*: the npm' "$R/README.md" "$R/CHANGELOG.md" "$R/docs/website-brief.md" && ok "no premature npm-deprecated claim" || bad "docs claim npm deprecation"
+
+echo "rsync table (Codex review cases: H = must ask, M/C = controls)"
+mkdir -p "$T/rt"; n=0
+while IFS="$(printf '\t')" read -r id want cmd; do
+  n=$((n+1)); g="$(decision "$G" "$cmd")"
+  printf '%s\n' "$cmd" > "$T/rt/$n.sh"; bash "$P/checks/rsync-excludes.sh" "$T/rt/$n.sh" >/dev/null 2>&1 && c=- || c=ask
+  [ "$g" = "$want" ] && [ "$c" = "$want" ] && ok "rsync $id: $want" || bad "rsync $id: want $want, guard $g, check $c" "$cmd"
+done <<'CASES'
+H1	ask	rsync -a --delete -e 'ssh -F ./ssh_config' build/ fixture.invalid:site/
+H2	ask	rsync -a --delete --delete-excluded --exclude=uploads/ build/ fixture.invalid:site/
+H3	ask	rsync -an --delete build/ fixture.invalid:site/ && rsync -a --delete build/ fixture.invalid:site/
+H4	ask	rsync -a --delete --exclude=uploads/ build/ alpha.invalid:site/ && rsync -a --delete build/ beta.invalid:site/
+H5	ask	rsync -a --delete build/ fixture.invalid:site/ # try --dry-run first
+H6	ask	sudo -n rsync -a --delete build/ fixture.invalid:site/
+H7	ask	/usr/bin/rsync -a --delete build/ fixture.invalid:site/
+H8	ask	rsync -a --delete --exclude=uploads/cache/ build/ fixture.invalid:site/
+H13	ask	rsync -a --delete --exclude 'uploads/*.tmp' build/ fixture.invalid:site/
+M1	-	rsync -a --delete --filter='-r uploads/' build/ fixture.invalid:site/
+M2	-	rsync -a --delete --filter=P_uploads/ build/ fixture.invalid:site/
+M3	-	rsync -a --delete -f'P uploads/' build/ fixture.invalid:site/
+M6	-	rsync -a --delete '--exclude' 'uploads/' build/ fixture.invalid:site/
+M7	-	rsync -a --delete --exclude	'uploads/' build/ fixture.invalid:site/
+C1	ask	rsync -az --delete build/ fixture.invalid:site/
+C2	ask	rsync -az --delete --exclude node_modules build/ fixture.invalid:site/
+C3	ask	rsync -az --delete --exclude metadata.json build/ fixture.invalid:site/
+C4	ask	rsync -a --del --exclude .git build/ fixture.invalid:site/
+C5	ask	rsync -aN --delete-after build/ fixture.invalid:site/
+C6	-	rsync -azn --delete build/ fixture.invalid:site/
+C7	-	rsync -a --delete --dry-run --itemize-changes build/ fixture.invalid:site/
+C8	-	rsync -az --delete --exclude=uploads/ build/ fixture.invalid:site/
+C9	-	rsync -a --delete --filter='P uploads/' build/ fixture.invalid:site/
+C10	-	rsync -a --delete --exclude-from=.rsyncignore build/ fixture.invalid:site/
+C11	-	rsync -a --delete --filter='protect /uploads/' build/ fixture.invalid:site/
+C12	-	rsync -a --delete --exclude='**/uploads/***' build/ fixture.invalid:site/
+C13	-	rsync -a build/ fixture.invalid:site/
+C14	ask	rsync -a --delete --exclude=.env.example build/ fixture.invalid:site/
+C15	-	rsync -a --delete --delete-excluded --filter='P uploads/' build/ fixture.invalid:site/
+CASES
+[ "$(decision "$G" "$(printf 'rsync -a \\\n  --delete ./ h:/app')")" = ask ] && ok "rsync: continued line still judged" || bad "rsync continuation"
+
 echo "lint"
 expect_rc 0 "tools/lint.sh" bash "$R/tools/lint.sh"
 

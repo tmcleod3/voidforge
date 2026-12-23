@@ -31,7 +31,7 @@ For a Claude Code session working in `voidforge-marketing-site`. The source of t
 - **Review:** native review first, then lesson-seeded lenses, a refuter on every Critical/High, and verify-the-fix. The anecdote: it caught a Sign-in-with-Apple account takeover under 429 green tests.
 - **Campaign (optional plugin):** PRD → missions with `done_when` shell checks. "Done" is `vf-mission` printing `M3 PASS 5/5 @ sha`, enforced by a Stop hook. Prose doesn't count.
 - **Install:** the three `claude plugin …` lines from the README, plus `/voidforge:setup`.
-- **Moving from v23:** `tools/unhook-v23.sh`. The npm packages are deprecated, and v23 is archived at the `v23-final` tag.
+- **Moving from v23:** `tools/unhook-v23.sh`. The npm packages will be deprecated (not yet done), and v23 is archived at the `v23-final` tag.
 
 ## Remove from the site
 

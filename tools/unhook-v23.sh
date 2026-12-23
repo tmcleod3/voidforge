@@ -44,7 +44,9 @@ for d in "${dirs[@]}"; do
   for rel in $(cd "$V23" && find .claude/agents .claude/commands .claude/workflows docs/methods docs/patterns docs/adrs \
                scripts/surfer-gate scripts/statusline scripts/thumper HOLOCRON.md -type f 2>/dev/null); do
     [ -f "$d/$rel" ] || continue
-    if cmp -s "$V23/$rel" "$d/$rel"; then same=$((same+1)); [ $apply -eq 1 ] && rm "$d/$rel" && emptied="$emptied
+    if cmp -s "$V23/$rel" "$d/$rel"; then same=$((same+1))
+      echo "      $([ $apply -eq 1 ] && echo remove || echo 'would remove') (identical to v23): $rel"
+      [ $apply -eq 1 ] && rm "$d/$rel" && emptied="$emptied
 $(dirname "$d/$rel")"
     else diff=$((diff+1)); echo "      keep (modified): $rel"; fi
   done

@@ -12,8 +12,10 @@ has() { printf '%s' "$flat" | grep -Eqi -- "$1"; }   # case-insensitive: SQL
 hasc() { printf '%s' "$flat" | grep -Eq -- "$1"; }   # case-sensitive: flags (-f vs -F, -n vs -N)
 
 reason=""; lesson=""
-if hasc '(^|[;&|[:space:]])rsync[[:space:]].*--del([[:space:]]|$|ete)' && ! hasc '--exclude|--filter|--dry-run|[[:space:]]-[a-zA-Z]*n[a-zA-Z]*[[:space:]]'; then
-  lesson=VF-01; reason="rsync --delete with no --exclude/--filter deletes server-only files (uploads, avatars, data/). Add excludes or run with --dry-run --itemize-changes first."
+# VF-01: judged per rsync by vf_rsync_risky (checks/lib.sh), which lists its known limits.
+. "$(dirname "$0")/../checks/lib.sh" 2>/dev/null || exit 0
+if vf_rsync_risky "$cmd"; then
+  lesson=VF-01; reason="rsync --delete excludes no runtime-content folder (uploads, avatars, media, storage, data, .env), so files that exist only on the server get deleted. Exclude them, use a filter file, or run with --dry-run --itemize-changes first."
 elif hasc '(^|[;&|[:space:]])(sudo[[:space:]]+)?rm[[:space:]]+(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)' &&
      has 'rm[[:space:]].*([[:space:]]["'"'"']?/["'"'"']?([[:space:]]|$|\*)|[[:space:]]["'"'"']?~/?["'"'"']?([[:space:]]|$)|\$\{?HOME\}?/?["'"'"']?([[:space:]]|$)|/var/lib|/srv/|/etc/|/opt/|uploads|avatars|backups?([/[:space:]]|$)|/data([/[:space:]]|$)|[[:space:]]data/?([[:space:]]|$)|media/|pgdata|\.git([[:space:]]|$))'; then
   lesson=VF-14; reason="Recursive delete on a data or system path. Check for consumers first: grep -rl '<path>' /etc/systemd/system /etc/nginx; stat the owner; confirm a backup exists."
