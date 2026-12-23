@@ -61,7 +61,7 @@ vf_rsync_risky() {
   return $risky
 }
 
-# vf_cmdwords <command text>: one line per simple command (split at newline ; | &), its words
+# vf_cmdwords <command text>: one line per simple command (split at newline ; | & ( ) `), its words
 # separated by \037, quotes removed and #-comments dropped. Text only: never evaluates the input.
 vf_cmdwords() {
   printf '%s\n' "$1" | awk 'BEGIN { RS = "\001"; US = sprintf("%c", 31) }
@@ -73,35 +73,52 @@ vf_cmdwords() {
       if (c == "\\" && i < n) { i++; if (substr(s, i, 1) != "\n") { w = w substr(s, i, 1); inw = 1 } continue }
       if (c == "#" && !inw) { while (i < n && substr(s, i + 1, 1) != "\n") i++; continue }
       if (c == " " || c == "\t") { put(); continue }
-      if (c == "\n" || c == ";" || c == "|" || c == "&") { put(); if (line != "") print line; line = ""; continue }
+      if (index("\n;|&()`", c)) { put(); if (line != "") print line; line = ""; continue }
       w = w c; inw = 1 }
     put(); if (line != "") print line }'
 }
 
-# vf_proc_risk <command text>: prints pkill-trailing, pkill-self or prune-all for the first risky
-# pkill or docker prune, judged per command on its words. Known limits: wrappers other than sudo
-# (env, command, xargs, ssh "…"), docker global options not listed below, pkill options not in BSD's set.
+VF_RMPATH='( /( |$|\*)| ~/?( |$)|\$\{?HOME\}?/?( |$)|/var/lib|/srv/|/etc/|/opt/|uploads|avatars|backups?(/| |$)|/data(/| |$)| data/?( |$)|media/|pgdata|\.git( |$))'   # VF-14 paths; words are space-joined, quotes gone
+# vf_proc_risk <command text>: prints pkill-trailing, pkill-self, prune-all, rm-data or fuser-kill for the
+# first risky pkill, docker prune, recursive rm on a VF_RMPATH path or fuser -k, judged per command on
+# its words. Peels VAR=x, the wrappers sudo, env, command (not -v/-V), nohup, exec, time, xargs, and
+# the shell words { ! do then else elif if while until. Known limits: ssh "…", env -S, a quoted word
+# holding < or > (read as a redirection), docker global options not listed below, pkill options not in BSD's set.
 vf_proc_risk() {
-  local line t i n opts pat all; local -a w
+  local line t i n opts pat all wv; local -a w
   while IFS= read -r line; do
-    IFS=$'\037' read -r -a w <<< "$line"; n=${#w[@]}; i=0
-    if [ "${w[0]##*/}" = sudo ]; then i=1
-      while [ $i -lt $n ]; do case "${w[$i]}" in -[ugCDhprtU]) i=$((i+2));; -*) i=$((i+1));; *) break;; esac; done
-    fi
+    IFS=$'\037' read -r -a w <<< "$line"; n=${#w[@]}; i=0; wv=""
+    while [ $i -lt $n ]; do t="${w[$i]}"
+      case "$t" in
+        -*) [ -n "$wv" ] || break; case "$t" in $wv) i=$((i+2));; *) i=$((i+1));; esac; continue;;
+        [A-Za-z_]*=*) i=$((i+1)); continue;;
+      esac
+      case "${t##*/}" in
+        sudo) wv='-[ugCDhprtU]';; env) wv='-[uPS]';; exec) wv='-a';; xargs) wv='-[IJLnPRsdEe]';; nohup|time|\{|!|do|then|else|elif|if|while|until) wv='-@';;
+        command) wv='-@'; case "${w[$((i+1))]-}" in -[vV]) continue 2;; esac;;   # command -v only looks up
+        *) break;;
+      esac; i=$((i+1))
+    done
     case "${w[$i]##*/}" in
     pkill) i=$((i+1)); opts=""; pat=""
       while [ $i -lt $n ]; do t="${w[$i]}"; i=$((i+1))
         case "$t" in
           --) pat="${w[$i]-}"; i=$((i+1)); break;;
           -[0-9]*|-[A-Z][A-Z0-9]*[A-Z0-9]) ;;            # a signal: -9, -HUP, -KILL
+          --signal|--euid|--uid|--group|--session|--terminal|--pgroup|--parent|--pidfile|--ns|--nslist|--cgroup|--older)
+            i=$((i+1));;                                  # long option, value is the next word
           -*[FGgPUtusJ]) opts="$opts$t"; i=$((i+1));;     # takes a value: -u app, -F pidfile
           -?*) opts="$opts$t";;
           *) pat="$t"; break;;
         esac
       done
       [ -n "$pat" ] || continue
-      while [ $i -lt $n ]; do case "${w[$i]}" in -?*) echo pkill-trailing; return;; esac; i=$((i+1)); done
+      while [ $i -lt $n ]; do case "${w[$i]}" in          # macOS: every later word is one more pattern
+        *[\<\>]) i=$((i+2));; *[\<\>]*) i=$((i+1));; *) echo pkill-trailing; return;; esac; done
       case "$opts" in *f*) case "$pat" in *\[*\]*) ;; *) echo pkill-self; return;; esac;; esac;;
+    rm) all=0; for t in "${w[@]:i+1}"; do [[ $t =~ ^(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)$ ]] && all=1; done
+      [ $all = 1 ] && printf ' %s ' "${w[*]:i+1}" | grep -Eqi -- "$VF_RMPATH" && { echo rm-data; return; };;
+    fuser) for t in "${w[@]:i+1}"; do [[ $t =~ ^-[a-zA-Z]*k ]] && { echo fuser-kill; return; }; done;;
     docker) i=$((i+1))
       while [ $i -lt $n ]; do case "${w[$i]}" in
         --context|-c|--host|-H|--config|--log-level|-l|--tlscacert|--tlscert|--tlskey) i=$((i+2));; -*) i=$((i+1));; *) break;; esac; done
@@ -111,5 +128,6 @@ vf_proc_risk() {
         --help|-h) all=0; break;; --all|--all=true|--all=1) all=1;; --*) ;; -*a*) all=1;; esac; i=$((i+1)); done
       [ $all = 1 ] && { echo prune-all; return; };;
     esac
-  done < <(vf_cmdwords "$1")
+  done < <(vf_cmdwords "$1"   # and a copy with each $(...) as one word, so an argument stays with its command
+            [[ $1 == *'$('* ]] && vf_cmdwords "$(printf '%s' "$1" | sed -E 's/\$\([^()]*\)/X/g')")
 }
