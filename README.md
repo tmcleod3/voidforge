@@ -9,7 +9,7 @@ v24 is a rebuild. v23 was a methodology framework: 264 agents, 33 commands, and 
 | Piece | What it does | Reliability |
 |---|---|---|
 | **Checks** (`vf-check`) | Shell checks for known traps, run from your deploy scripts, CI or preflight. No model judgment involved. | Deterministic |
-| **Guard hook** | Asks you before a known data-loss command runs: `rsync --delete` with no excludes, `rm -rf` on data paths, destructive SQL, `git push --force`, `pkill -f` or an option after the pkill pattern, volume prunes, `docker image prune -a`, killing a supervised port. | Deterministic, before execution |
+| **Guard hook** | Asks you before a known data-loss command runs: `rsync --delete` with no excludes, `rm -rf` on data paths, destructive SQL, `git push --force`, `pkill -f` or any word after the pkill pattern, volume prunes, `docker image prune -a`, killing a supervised port. | Deterministic, before execution |
 | **Lessons as rules** | 60 lessons linked as `~/.claude/rules/voidforge-<area>.md`, path-scoped. They load when Claude reads or edits a deploy script, systemd unit, migration, auth code, CI config or prompt. | Deterministic on file touch |
 | **`lessons` skill** | Symptom search ("redirect loop", "crash loop after restart") across corpus, personal and project lessons. | Model-chosen |
 | **`/voidforge:debrief`** | One-pass post-mortem. It writes new lessons where they load next session and records real saves. | — |

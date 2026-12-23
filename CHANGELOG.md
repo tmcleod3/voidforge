@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ---
 
+## [24.1.1] - 2026-12-23
+
+### Guard fixes from an outside review
+
+- **Fixed**: five guard mistakes, each confirmed by feeding the command to the guard as text.
+  - `pkill -f "[n]ext-server" Docker` passed. On macOS every word after the pattern is one more pattern, not only words starting with `-`; the guard now asks on any word there (redirections such as `>/dev/null 2>&1` excepted).
+  - `(pkill -f "next-server" -n)` passed: commands inside `( )`, `$( )` and backticks are now judged like any other.
+  - `fuser -n tcp 3000 -k` passed: `-k` now counts anywhere in the fuser command (VF-05).
+  - `rm -f -r /etc/nginx` passed: the recursive flag now counts anywhere in the rm command (VF-14).
+  - `rm -rf /tmp/build && ls /etc/hosts` asked: the path check now reads only the rm's own command, not the next one.
+- **Fixed**: `env`, `command`, `nohup`, `exec`, `time`, `{`, `!` and `VAR=value` in front of pkill or docker no longer hide it. `xargs`, `ssh "…"` and `env -S` remain known limits.
+- **Tests**: one row per mistake plus near-miss rows that must still pass; the new ask rows and the `rm … && ls` row fail against the 24.1.0 guard.
+
 ## [24.1.0] - 2026-12-23
 
 ### Twelve field lessons and a pkill fix

@@ -80,7 +80,7 @@ Run the named check when one exists: `~/.voidforge/bin/vf-check <name>`.
 
 ### VF-22 · `pkill` can kill its own shell, or apps whose command lines share an option
 - **Trigger:** `pkill` or `pgrep` in a script or one-liner, especially with `-f`.
-- **Symptom:** with `-f`, the pattern can match the script's own command line, and the script dies mid-operation (in one report, halfway through a daemon flip). Separately, on macOS (BSD `pkill`), option parsing stops at the first pattern and later words can become more patterns. With `-f` they match full command lines: `pkill -f '[n]ext-server' -n` killed unrelated apps whose command lines contained `-n`, including Docker Desktop. Option parsing differs between implementations; Linux procps accepts options after the pattern, where `-n` means "newest".
+- **Symptom:** with `-f`, the pattern can match the script's own command line, and the script dies mid-operation (in one report, halfway through a daemon flip). Separately, on macOS (BSD `pkill`), option parsing stops at the first pattern and every later word, option or not, becomes one more pattern. With `-f` they match full command lines: `pkill -f '[n]ext-server' -n` killed unrelated apps whose command lines contained `-n`, including Docker Desktop. Option parsing differs between implementations; Linux procps accepts options after the pattern, where `-n` means "newest".
 - **Fix:** best, stop only the process you started, by PID: `cmd & P=$!; …; kill "$P"`, or a pidfile with `pkill -F`. If you must match by name, always put every option before the pattern, use the bracket trick (`pkill -f '[s]tart-worker.mjs'`) so the shell doesn't match itself, and list first with the same arguments (`pgrep -lf …`).
 - **Source:** FR #394; field report, December 2026.
 

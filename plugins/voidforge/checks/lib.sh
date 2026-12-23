@@ -61,7 +61,7 @@ vf_rsync_risky() {
   return $risky
 }
 
-# vf_cmdwords <command text>: one line per simple command (split at newline ; | &), its words
+# vf_cmdwords <command text>: one line per simple command (split at newline ; | & ( ) `), its words
 # separated by \037, quotes removed and #-comments dropped. Text only: never evaluates the input.
 vf_cmdwords() {
   printf '%s\n' "$1" | awk 'BEGIN { RS = "\001"; US = sprintf("%c", 31) }
@@ -73,21 +73,28 @@ vf_cmdwords() {
       if (c == "\\" && i < n) { i++; if (substr(s, i, 1) != "\n") { w = w substr(s, i, 1); inw = 1 } continue }
       if (c == "#" && !inw) { while (i < n && substr(s, i + 1, 1) != "\n") i++; continue }
       if (c == " " || c == "\t") { put(); continue }
-      if (c == "\n" || c == ";" || c == "|" || c == "&") { put(); if (line != "") print line; line = ""; continue }
+      if (index("\n;|&()`", c)) { put(); if (line != "") print line; line = ""; continue }
       w = w c; inw = 1 }
     put(); if (line != "") print line }'
 }
 
 # vf_proc_risk <command text>: prints pkill-trailing, pkill-self or prune-all for the first risky
-# pkill or docker prune, judged per command on its words. Known limits: wrappers other than sudo
-# (env, command, xargs, ssh "…"), docker global options not listed below, pkill options not in BSD's set.
+# pkill or docker prune, judged per command on its words. Peels VAR=x and the wrappers sudo, env,
+# command, nohup, exec, time, { and !. Known limits: xargs, ssh "…", env -S, a quoted word holding
+# < or > (read as a redirection), docker global options not listed below, pkill options not in BSD's set.
 vf_proc_risk() {
-  local line t i n opts pat all; local -a w
+  local line t i n opts pat all wv; local -a w
   while IFS= read -r line; do
-    IFS=$'\037' read -r -a w <<< "$line"; n=${#w[@]}; i=0
-    if [ "${w[0]##*/}" = sudo ]; then i=1
-      while [ $i -lt $n ]; do case "${w[$i]}" in -[ugCDhprtU]) i=$((i+2));; -*) i=$((i+1));; *) break;; esac; done
-    fi
+    IFS=$'\037' read -r -a w <<< "$line"; n=${#w[@]}; i=0; wv=""
+    while [ $i -lt $n ]; do t="${w[$i]}"
+      case "$t" in
+        -*) [ -n "$wv" ] || break; case "$t" in $wv) i=$((i+2));; *) i=$((i+1));; esac; continue;;
+        [A-Za-z_]*=*) i=$((i+1)); continue;;
+      esac
+      case "${t##*/}" in
+        sudo) wv='-[ugCDhprtU]';; env) wv='-[uPS]';; exec) wv='-a';; command|nohup|time|\{|!) wv='-@';; *) break;;
+      esac; i=$((i+1))
+    done
     case "${w[$i]##*/}" in
     pkill) i=$((i+1)); opts=""; pat=""
       while [ $i -lt $n ]; do t="${w[$i]}"; i=$((i+1))
@@ -100,7 +107,8 @@ vf_proc_risk() {
         esac
       done
       [ -n "$pat" ] || continue
-      while [ $i -lt $n ]; do case "${w[$i]}" in -?*) echo pkill-trailing; return;; esac; i=$((i+1)); done
+      while [ $i -lt $n ]; do case "${w[$i]}" in          # macOS: every later word is one more pattern
+        *[\<\>]) i=$((i+2));; *[\<\>]*) i=$((i+1));; *) echo pkill-trailing; return;; esac; done
       case "$opts" in *f*) case "$pat" in *\[*\]*) ;; *) echo pkill-self; return;; esac;; esac;;
     docker) i=$((i+1))
       while [ $i -lt $n ]; do case "${w[$i]}" in
