@@ -80,7 +80,7 @@ vf_cmdwords() {
 
 # vf_proc_risk <command text>: prints pkill-trailing, pkill-self or prune-all for the first risky
 # pkill or docker prune, judged per command on its words. Peels VAR=x and the wrappers sudo, env,
-# command, nohup, exec, time, { and !. Known limits: xargs, ssh "…", env -S, a quoted word holding
+# command (not -v/-V), nohup, exec, time, { and !. Known limits: xargs, ssh "…", env -S, a quoted word holding
 # < or > (read as a redirection), docker global options not listed below, pkill options not in BSD's set.
 vf_proc_risk() {
   local line t i n opts pat all wv; local -a w
@@ -92,7 +92,9 @@ vf_proc_risk() {
         [A-Za-z_]*=*) i=$((i+1)); continue;;
       esac
       case "${t##*/}" in
-        sudo) wv='-[ugCDhprtU]';; env) wv='-[uPS]';; exec) wv='-a';; command|nohup|time|\{|!) wv='-@';; *) break;;
+        sudo) wv='-[ugCDhprtU]';; env) wv='-[uPS]';; exec) wv='-a';; nohup|time|\{|!) wv='-@';;
+        command) wv='-@'; case "${w[$((i+1))]-}" in -[vV]) continue 2;; esac;;   # command -v only looks up
+        *) break;;
       esac; i=$((i+1))
     done
     case "${w[$i]##*/}" in
