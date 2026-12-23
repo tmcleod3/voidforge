@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ---
 
-## [24.0.0] - 2026-11-27
+## [24.0.0] - 2026-12-22
 
 ### The Field Manual: VoidForge rebuilt as a Claude Code plugin
 
