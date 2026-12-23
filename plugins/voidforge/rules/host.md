@@ -36,7 +36,7 @@ Run the named check when one exists: `~/.voidforge/bin/vf-check <name>`.
 - **Trigger:** "force HTTPS" in nginx or Caddy, or an origin cert setup, behind a proxied Cloudflare zone.
 - **Symptom:** `ERR_TOO_MANY_REDIRECTS` for every visitor. A valid cert on a sibling host proves nothing about this zone's mode.
 - **Fix:** choose one. Either set the zone to Full (strict) and keep the origin redirect, or keep Flexible and remove the origin's HTTP→HTTPS 301. Check the mode via the API (token scope Zone:SSL Read) before you write the redirect.
-- **Verify:** count the hops, don't read config: `curl -sIL --max-redirs 10 http://host/ | grep -ci '^location:'` must be 0 or 1.
+- **Verify:** count the hops, don't read config: `curl -sIL --max-redirs 10 http://host/ | grep -ci '^location:'` must be 2 or fewer (http→https→www is normal); a loop runs into the cap of 10.
 - **Check:** `vf-check redirect-loop <url>`
 - **Source:** FR #344.
 

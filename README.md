@@ -81,7 +81,7 @@ tools/unhook-v23.sh --apply            # remove them (backs up settings to *.v23
 tools/unhook-v23.sh --remove-files DIR # also delete v23 files that are byte-identical to the shipped copy
 ```
 
-The v23 methodology, agents, wizard and ADRs are preserved under [`archive/v23/`](archive/v23/) and at the `v23-final` tag. The npm packages `voidforge-build` and `voidforge-build-methodology` are deprecated in favour of the plugin.
+The v23 methodology, agents, wizard and ADRs are preserved under [`archive/v23/`](archive/v23/) and at the `v23-final` tag. The npm packages `voidforge-build` and `voidforge-build-methodology` will be deprecated in favour of the plugin (not yet done).
 
 ## Codex and other harnesses
 

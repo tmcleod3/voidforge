@@ -37,6 +37,7 @@ if [ $mode = uninstall ]; then
     case "$p" in */voidforge-personal-*) continue ;; esac
     ours "$p" && rm "$p" && say "removed $p"
   done
+  rm -f "$VF_HOME/installed"   # else the SessionStart sync hook re-links everything next session
   say "Kept $RULES/voidforge-personal-*.md, fired.log and saves.log (your data)."
   exit 0
 fi

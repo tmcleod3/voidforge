@@ -33,7 +33,7 @@ v23's orchestration layer now exists natively in Claude Code: sub-agents, workfl
   - 9.4k lines of method docs.
 
   All of it is preserved in `archive/v23/` and at tag `v23-final`.
-- **Deprecated**: the npm packages `voidforge-build` and `voidforge-build-methodology`.
+- **To be deprecated** (after the release, not yet done): the npm packages `voidforge-build` and `voidforge-build-methodology`.
 
 ## [23.27.0] - 2026-07-14
 

@@ -12,8 +12,12 @@ has() { printf '%s' "$flat" | grep -Eqi -- "$1"; }   # case-insensitive: SQL
 hasc() { printf '%s' "$flat" | grep -Eq -- "$1"; }   # case-sensitive: flags (-f vs -F, -n vs -N)
 
 reason=""; lesson=""
-if hasc '(^|[;&|[:space:]])rsync[[:space:]].*--del([[:space:]]|$|ete)' && ! hasc '--exclude|--filter|--dry-run|[[:space:]]-[a-zA-Z]*n[a-zA-Z]*[[:space:]]'; then
-  lesson=VF-01; reason="rsync --delete with no --exclude/--filter deletes server-only files (uploads, avatars, data/). Add excludes or run with --dry-run --itemize-changes first."
+# rsync --delete passes only if it excludes a runtime-content folder (excluding node_modules alone
+# still deletes uploads), uses a curated filter file, or is a dry run.
+RT='uploads|avatars|media|storage|data|shared|backups?|\.env|user-?content'
+if hasc '(^|[;&|[:space:]])rsync[[:space:]].*--del([[:space:]]|$|ete)' && ! hasc '--dry-run|[[:space:]]-[a-zA-Z]*n[a-zA-Z]*[[:space:]]|--exclude-from|[[:space:]]-F([[:space:]]|$)|--filter[= ]+["'"'"']?(:|\.|merge|dir-merge)' &&
+   ! hasc "(--exclude[= ]+|--filter[= ]+|-f[[:space:]]+)[\"']?([-P][[:space:]]+|protect[[:space:]]+|exclude[[:space:]]+)?([^[:space:]\"']*/)?($RT)([/\"'[:space:]]|$)"; then
+  lesson=VF-01; reason="rsync --delete excludes no runtime-content folder (uploads, avatars, media, storage, data, .env), so files that exist only on the server get deleted. Exclude them, use a filter file, or run with --dry-run --itemize-changes first."
 elif hasc '(^|[;&|[:space:]])(sudo[[:space:]]+)?rm[[:space:]]+(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)' &&
      has 'rm[[:space:]].*([[:space:]]["'"'"']?/["'"'"']?([[:space:]]|$|\*)|[[:space:]]["'"'"']?~/?["'"'"']?([[:space:]]|$)|\$\{?HOME\}?/?["'"'"']?([[:space:]]|$)|/var/lib|/srv/|/etc/|/opt/|uploads|avatars|backups?([/[:space:]]|$)|/data([/[:space:]]|$)|[[:space:]]data/?([[:space:]]|$)|media/|pgdata|\.git([[:space:]]|$))'; then
   lesson=VF-14; reason="Recursive delete on a data or system path. Check for consumers first: grep -rl '<path>' /etc/systemd/system /etc/nginx; stat the owner; confirm a backup exists."
