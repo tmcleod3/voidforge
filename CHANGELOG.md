@@ -16,7 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   - `fuser -n tcp 3000 -k` passed: `-k` now counts anywhere in the fuser command (VF-05).
   - `rm -f -r /etc/nginx` passed: the recursive flag now counts anywhere in the rm command (VF-14).
   - `rm -rf /tmp/build && ls /etc/hosts` asked: the path check now reads only the rm's own command, not the next one.
-- **Fixed**: `env`, `command`, `nohup`, `exec`, `time`, `{`, `!` and `VAR=value` in front of pkill or docker no longer hide it. `xargs`, `ssh "…"` and `env -S` remain known limits.
+- **Changed**: rm and fuser are now judged like pkill: only as the command being run, after the same wrapper peeling, so text that merely mentions them (`git commit -m "…rm -rf…"`, `grep -n rm /var/lib -r`) no longer asks.
+- **Fixed**: `env`, `command` (not `command -v`), `nohup`, `exec`, `time`, `xargs`, `{`, `!` and `VAR=value` in front of pkill, rm, fuser or docker no longer hide it. `ssh "…"` and `env -S` remain known limits.
 - **Tests**: one row per mistake plus near-miss rows that must still pass; the new ask rows and the `rm … && ls` row fail against the 24.1.0 guard.
 
 ## [24.1.0] - 2026-12-23
