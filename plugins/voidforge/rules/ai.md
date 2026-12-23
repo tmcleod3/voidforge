@@ -40,3 +40,16 @@ paths:
 - **Symptom:** green tests and wrong math. The control was the worst variant, the CDF was used as confidence, and a timeout was shorter than the job.
 - **Fix:** test against known-good values computed independently (a textbook example, scipy), not against the function's own output.
 - **Source:** LEARNINGS "Statistical code passes tests".
+
+### VF-59 · A cut-off model reply must not read as "nothing to do"
+- **Trigger:** a batch or background LLM job that parses a structured reply and treats a missing or empty result as no work.
+- **Symptom:** a truncated reply, parsed leniently, becomes a confident empty answer ("no suggestions") sent on to people. With models whose thinking counts against the output limit (for example Anthropic adaptive thinking and `max_tokens`), a limit sized for the output alone cuts the reply off.
+- **Fix:** size the output limit for thinking plus output. After the call, fail the run unless the provider reports its normal completion reason (`end_turn` for Anthropic), and fail it if the reply doesn't match the expected schema. Never map a cut-off, a refusal or a parse failure to an empty result. Let the job fail visibly so alerting fires; retry cut-offs, but don't retry refusals blindly.
+- **Verify:** a test feeds a cut-off reply, a refusal and invalid JSON. Each fails the run and sends nothing.
+- **Source:** field report, December 2026.
+
+### VF-60 · SDK timeouts multiply with your own retries
+- **Trigger:** an LLM SDK client built with default settings at several call sites, inside a wrapper that also retries.
+- **Symptom:** one stalled request holds a job for many minutes. SDK defaults can be a long per-request timeout plus their own retries, multiplied by the wrapper's retries, so health checks read it as a hang and a watchdog restarts the service.
+- **Fix:** build every client in one factory with explicit connect and read timeouts, and turn SDK retries off when your wrapper retries. Use it at every construction site (chat, embeddings, vision), and grep for direct constructors in review.
+- **Source:** field report, December 2026.

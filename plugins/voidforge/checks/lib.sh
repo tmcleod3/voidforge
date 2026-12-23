@@ -60,3 +60,56 @@ vf_rsync_risky() {
   done < <(printf '%s\n' "$in" | awk '{gsub(/&&|\|\||;|\|/,"\n"); print}')
   return $risky
 }
+
+# vf_cmdwords <command text>: one line per simple command (split at newline ; | &), its words
+# separated by \037, quotes removed and #-comments dropped. Text only: never evaluates the input.
+vf_cmdwords() {
+  printf '%s\n' "$1" | awk 'BEGIN { RS = "\001"; US = sprintf("%c", 31) }
+  function put() { if (inw) { line = line (line == "" ? "" : US) w; w = ""; inw = 0 } }
+  { s = $0; n = length(s); q = ""; w = ""; inw = 0; line = ""
+    for (i = 1; i <= n; i++) { c = substr(s, i, 1)
+      if (q != "") { if (c == q) q = ""; else if (c == "\\" && q == "\"" && i < n) { i++; w = w substr(s, i, 1) } else w = w c; continue }
+      if (c == "\047" || c == "\"") { q = c; inw = 1; continue }
+      if (c == "\\" && i < n) { i++; if (substr(s, i, 1) != "\n") { w = w substr(s, i, 1); inw = 1 } continue }
+      if (c == "#" && !inw) { while (i < n && substr(s, i + 1, 1) != "\n") i++; continue }
+      if (c == " " || c == "\t") { put(); continue }
+      if (c == "\n" || c == ";" || c == "|" || c == "&") { put(); if (line != "") print line; line = ""; continue }
+      w = w c; inw = 1 }
+    put(); if (line != "") print line }'
+}
+
+# vf_proc_risk <command text>: prints pkill-trailing, pkill-self or prune-all for the first risky
+# pkill or docker prune, judged per command on its words. Known limits: wrappers other than sudo
+# (env, command, xargs, ssh "…"), docker global options not listed below, pkill options not in BSD's set.
+vf_proc_risk() {
+  local line t i n opts pat all; local -a w
+  while IFS= read -r line; do
+    IFS=$'\037' read -r -a w <<< "$line"; n=${#w[@]}; i=0
+    if [ "${w[0]##*/}" = sudo ]; then i=1
+      while [ $i -lt $n ]; do case "${w[$i]}" in -[ugCDhprtU]) i=$((i+2));; -*) i=$((i+1));; *) break;; esac; done
+    fi
+    case "${w[$i]##*/}" in
+    pkill) i=$((i+1)); opts=""; pat=""
+      while [ $i -lt $n ]; do t="${w[$i]}"; i=$((i+1))
+        case "$t" in
+          --) pat="${w[$i]-}"; i=$((i+1)); break;;
+          -[0-9]*|-[A-Z][A-Z0-9]*[A-Z0-9]) ;;            # a signal: -9, -HUP, -KILL
+          -*[FGgPUtusJ]) opts="$opts$t"; i=$((i+1));;     # takes a value: -u app, -F pidfile
+          -?*) opts="$opts$t";;
+          *) pat="$t"; break;;
+        esac
+      done
+      [ -n "$pat" ] || continue
+      while [ $i -lt $n ]; do case "${w[$i]}" in -?*) echo pkill-trailing; return;; esac; i=$((i+1)); done
+      case "$opts" in *f*) case "$pat" in *\[*\]*) ;; *) echo pkill-self; return;; esac;; esac;;
+    docker) i=$((i+1))
+      while [ $i -lt $n ]; do case "${w[$i]}" in
+        --context|-c|--host|-H|--config|--log-level|-l|--tlscacert|--tlscert|--tlskey) i=$((i+2));; -*) i=$((i+1));; *) break;; esac; done
+      case "${w[$i]-} ${w[$((i+1))]-}" in "image prune"|"system prune") ;; *) continue;; esac
+      all=0; i=$((i+2))
+      while [ $i -lt $n ]; do case "${w[$i]}" in
+        --help|-h) all=0; break;; --all|--all=true|--all=1) all=1;; --*) ;; -*a*) all=1;; esac; i=$((i+1)); done
+      [ $all = 1 ] && { echo prune-all; return; };;
+    esac
+  done < <(vf_cmdwords "$1")
+}
