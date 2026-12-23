@@ -1,6 +1,6 @@
 {
   "name": "voidforge-campaign",
-  "version": "24.0.0",
+  "version": "24.0.1",
   "description": "PRD → missions with executable done_when checks; a Stop hook holds the session until vf-mission prints PASS.",
   "author": { "name": "tmcleod3" },
   "repository": "https://github.com/tmcleod3/voidforge",

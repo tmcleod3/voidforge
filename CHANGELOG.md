@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ---
 
+## [24.0.1] - 2026-12-23
+
+### Guard and install fixes
+
+- **Fixed**: the VF-01 rsync guard and the `rsync-excludes` check now share one rule (`vf_rsync_risky` in `checks/lib.sh`).
+  - Each rsync in a command is judged on its own (split at `&&`, `||`, `;`, `|` and newlines; continued lines joined), so an exclude on one rsync no longer covers another.
+  - Comments, the `-e`/`--rsh` value and quotes are ignored; a leading `sudo` and a full path to rsync are recognised; `--del` counts as a delete.
+  - With `--delete-excluded`, only `P`/`protect` rules count as protection.
+  - A rule for something inside a runtime folder (`uploads/cache/`) no longer counts as protecting the folder.
+  - Known limits are listed next to the rule.
+- **Fixed**: `/voidforge:setup --uninstall` removes `~/.voidforge/installed`, so the SessionStart sync no longer re-links the rules.
+- **Fixed**: `tools/unhook-v23.sh` lists each file it removes or would remove.
+- **Fixed**: VF-16 text says a redirect chain must be 2 or fewer hops.
+- **Fixed**: the npm packages are described as to be deprecated (not yet done).
+- **Tests**: a 29-case rsync table run through both the guard and the check, plus one regression test per fix.
+
 ## [24.0.0] - 2026-12-22
 
 ### The Field Manual: VoidForge rebuilt as a Claude Code plugin
