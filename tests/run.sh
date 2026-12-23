@@ -59,13 +59,18 @@ for c in 'rsync -az --delete ./ h:/app' 'rm -rf /var/lib/postgresql' 'sudo rm -r
          'docker compose down -v' 'fuser -k 3000/tcp' 'npx prisma migrate reset' 'rm -rf "$HOME"' \
          'git -C repo push --force' 'git push -fu origin main' 'kill -9 $(lsof -ti:3000)' 'kill $(lsof -i :3000 -t)' \
          'pkill -9 -f node' 'rsync -a --del ./ h:/app' 'rsync -aN --delete ./ h:/app' \
-         "pkill -f '[n]ext-server' -n" 'pkill node -f' 'docker image prune -af --filter until=168h' 'docker system prune -a'; do
+         "pkill -f '[n]ext-server' -n" 'pkill node -f' 'docker image prune -af --filter until=168h' 'docker system prune -a' \
+         "/usr/bin/pkill -f '[n]ode' -n" "pkill -f -- '[n]ode' -n" "pkill -f '[n]ode' \"-n\"" "pkill -f '[n]ode' --newest" \
+         'pkill -HUP worker -n' 'pkill -u app -f node' "pkill -f '[n]ode' && pkill -f worker" 'docker image prune -a; echo done' \
+         'docker system prune -af&& echo done' 'docker --context prod image prune -a'; do
   [ "$(decision "$G" "$c")" = ask ] && ok "asks: $c" || bad "should ask: $c"
 done
 for c in 'rsync -az --delete --exclude uploads ./ h:/app' 'rsync -azn --delete ./ h:/app' 'rm -rf node_modules dist .next' \
          'psql -c "delete from orders where id=1"' 'git push --force-with-lease' 'git push origin main' "pkill -f '[s]erver.js'" \
          'ls -la' 'docker compose down' 'pkill -F /run/app.pid' 'grep -rn "DROP TABLE" migrations/' 'git push -u origin main' \
-         "pkill -u app -f '[n]ext-server'" 'docker image prune -f' 'docker system prune -f'; do
+         "pkill -u app -f '[n]ext-server'" 'docker image prune -f' 'docker system prune -f' \
+         "pkill -f '[n]ode -x'" $'pkill -f \'[n]ode\'\nls -la' 'docker image prune --all=false' 'docker image prune -a --help' \
+         'echo docker image prune -a' $'docker image prune -f\nls -a'; do
   [ "$(decision "$G" "$c")" = - ] && ok "allows: $c" || bad "should allow: $c"
 done
 mkdir -p "$T/ro" && chmod 555 "$T/ro"; out="$(jq -cn '{tool_input:{command:"rm -rf /"}}' | VF_HOME="$T/ro" bash "$G" 2>&1)"; chmod 755 "$T/ro"

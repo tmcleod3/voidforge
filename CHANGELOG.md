@@ -10,8 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Twelve field lessons and a pkill fix
 
-- **Fixed**: VF-22 and its guard. On macOS, BSD `pkill` reads every word after the pattern as another pattern, so `pkill -f '[n]ext-server' -n` kills every process with `-n` in its command line. The bracket trick switched the guard off for that line, and `pkill node -f` passed too. The guard now asks whenever an option follows the pkill pattern; the plain bracket trick stays allowed. The lesson now says: options first, and better, kill the PID you started.
-- **Added**: the guard asks before `docker image prune -a` and `docker system prune -a`, which delete rollback images (VF-51).
+- **Fixed**: VF-22 and its guard. On macOS, BSD `pkill` stops reading options at the pattern and can take later words as more patterns, so with `-f`, `pkill -f '[n]ext-server' -n` killed unrelated apps whose command lines contained `-n`. The bracket trick switched the guard off for that line, and `pkill node -f` passed too. The guard now judges each pkill on its own words and asks when an option follows the pattern (quoted, `--` or full-path forms included), or when `-f` is used without the bracket trick; the plain bracket trick stays allowed. Known limits are listed beside the rule. The lesson now says: options first, and better, kill the PID you started.
+- **Added**: the guard asks before `docker image prune -a` and `docker system prune -a` (docker global options such as `--context` included), which delete rollback images (VF-51). The pkill and prune rules judge each command on its own words; the rsync rule now runs only when the text contains `rsync`.
 - **Added**: ten lessons, VF-51 to VF-60.
   - deploy: VF-51 (image prune deletes rollback tags), VF-52 (Next.js `/_next/image` is live even when unused; affected versions checked against GitHub advisories), VF-53 (a deploy breaks open tabs' lazy chunks).
   - host: VF-54 (a cron log folder its user can't write means the job never starts), VF-55 (`grep -q` at the end of a pipefail pipeline).

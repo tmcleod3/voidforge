@@ -60,15 +60,15 @@ Run the named check when one exists: `~/.voidforge/bin/vf-check <name>`.
 - **Fix:** before deletion, search crontab, systemd units, PM2 ecosystem files and shell profiles, not just the repo. Re-trigger each consumer after migrating.
 - **Source:** FR #394; pattern `credential-store-migration.md`.
 
-### VF-56 · DDL queues behind idle transactions and stalls every reader
-- **Trigger:** an `ALTER TABLE` or other lock-taking migration on a live Postgres database, including a "harmless" dry run inside `BEGIN … ROLLBACK`.
-- **Symptom:** the statement hangs or times out. It needs an ACCESS EXCLUSIVE lock and waits behind any open transaction on the table, such as a worker idle in transaction or holding a read lock through a slow model or network call. While it waits, every later query on that table queues behind it.
-- **Fix:** run lock-taking migrations in one transaction with `SET lock_timeout` (seconds, not minutes). Give app roles `idle_in_transaction_session_timeout` and `lock_timeout`, and turn on `log_lock_waits`. In code, commit or end the read transaction before any network or model call.
+### VF-56 · A queued DDL lock stalls every reader behind it
+- **Trigger:** `ALTER TABLE`, `CREATE INDEX` or other lock-taking DDL on a live Postgres database, including a "harmless" dry run inside `BEGIN … ROLLBACK`.
+- **Symptom:** the statement hangs or times out. Many `ALTER TABLE` forms need ACCESS EXCLUSIVE (some take weaker locks; check the manual for the form you use) and wait behind any open transaction on the table, such as a worker idle in transaction or holding a read lock through a slow model or network call. While an ACCESS EXCLUSIVE request waits, later queries on that table queue behind it.
+- **Fix:** keep transactional DDL short and use `SET LOCAL lock_timeout = '10s'` inside its transaction (plain `SET` outlives the transaction). Handle operations that can't run in a transaction, such as `CREATE INDEX CONCURRENTLY`, separately, with a session-level timeout you reset. Give app roles `idle_in_transaction_session_timeout` and `lock_timeout`, and turn on `log_lock_waits`. In code, commit or end the read transaction before any network or model call.
 - **Source:** field report, December 2026.
 
 ### VF-57 · Retrying a create makes duplicates
 - **Trigger:** an API call that creates something (a page, record or message) wrapped in a generic retry on timeouts, transport errors and 5xx. Also a check-then-create that uses the provider's search to see whether the object exists.
 - **Symptom:** duplicate objects. The first create succeeded and only its response was lost, so the retry made a second one. Search indexes lag, so a second creator misses an object made seconds earlier.
-- **Fix:** use an idempotency key where the API offers one. Otherwise, before retrying a create, look the object up by a key you chose or by exact properties. Keep an in-process record of objects created in the last few minutes, and check it before the provider's search.
+- **Fix:** send a stable idempotency key where the API supports one. Otherwise, after an ambiguous failure, settle the outcome through an authoritative lookup (by a key you chose or by exact properties) or a durable record of the operation, not the provider's search. An in-process memo of recent creates helps against search lag, but not across workers or restarts. If success is still uncertain, stop retrying automatically and report it.
 - **Verify:** a test makes the first create succeed but drop its response. Exactly one object exists afterwards.
 - **Source:** field report, December 2026.

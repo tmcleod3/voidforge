@@ -78,10 +78,10 @@ Run the named check when one exists: `~/.voidforge/bin/vf-check <name>`.
 - **Fix:** install runtimes outside `$HOME` (`/opt/<app>`). Before tightening a parent dir, list every service account that traverses it. Exercise the *real* production launch path once before arming anything autonomous.
 - **Source:** FR #372, #382.
 
-### VF-22 · `pkill` can kill its own shell, or every app whose command line shares an option
+### VF-22 · `pkill` can kill its own shell, or apps whose command lines share an option
 - **Trigger:** `pkill` or `pgrep` in a script or one-liner, especially with `-f`.
-- **Symptom:** the script dies mid-operation (exit 144) because its own command line contains the pattern. Separately, on macOS (BSD `pkill`), options stop at the first pattern and every later word is another pattern: `pkill -f '[n]ext-server' -n` kills every process with `-n` in its command line, which can take down Docker Desktop and other apps at once. Linux accepts options in any order, so the same line is harmless there.
-- **Fix:** best, stop only the process you started, by PID: `cmd & P=$!; …; kill "$P"`, or a pidfile with `pkill -F`. If you must match by name, put every option before the pattern, use the bracket trick (`pkill -f '[s]tart-worker.mjs'`) so the shell doesn't match itself, and list first with the same arguments (`pgrep -lf …`).
+- **Symptom:** with `-f`, the pattern can match the script's own command line, and the script dies mid-operation (in one report, halfway through a daemon flip). Separately, on macOS (BSD `pkill`), option parsing stops at the first pattern and later words can become more patterns. With `-f` they match full command lines: `pkill -f '[n]ext-server' -n` killed unrelated apps whose command lines contained `-n`, including Docker Desktop. Option parsing differs between implementations; Linux procps accepts options after the pattern, where `-n` means "newest".
+- **Fix:** best, stop only the process you started, by PID: `cmd & P=$!; …; kill "$P"`, or a pidfile with `pkill -F`. If you must match by name, always put every option before the pattern, use the bracket trick (`pkill -f '[s]tart-worker.mjs'`) so the shell doesn't match itself, and list first with the same arguments (`pgrep -lf …`).
 - **Source:** FR #394; field report, December 2026.
 
 ### VF-23 · Persistent agent jobs need OS schedulers
@@ -91,13 +91,13 @@ Run the named check when one exists: `~/.voidforge/bin/vf-check <name>`.
 - **Source:** LESSONS "CronCreate and RemoteTrigger limitations".
 
 ### VF-54 · A cron line that logs to a folder its user can't write never runs the job
-- **Trigger:** a crontab line for a normal user that ends in `>> /var/log/<name>.log 2>&1`, or any redirect into a folder that user doesn't own.
+- **Trigger:** a crontab line for a normal user that ends in `>> /var/log/<name>.log 2>&1`, or any redirect into a place that user can't write.
 - **Symptom:** the job (a nightly backup, for example) leaves no output, no log file and no error. The shell opens the redirect before it runs the command; when that fails, the command never starts, and the error goes only to cron's mail, which most servers don't deliver. The crontab looks right in every review.
-- **Fix:** log to a folder the cron user owns. Have the installer create it and test a write as that user. After installing, run the exact crontab line once with `sh -c` as that user from their home folder, then check for the finished artifact. Alert on the age of the last success, from outside the job.
+- **Fix:** log to a folder the cron user can write, created by the installer. After installing, run the command part of the line (without the five schedule fields), with its redirects, as the cron user, the way cron would: its shell (`/bin/sh` unless `SHELL` is set), its minimal environment, the user's home folder as working directory, and `%` turned into a newline unless escaped. Then confirm the log file was written and check for the finished artifact. Alert on the age of the last success, from outside the job.
 - **Source:** field report, December 2026.
 
-### VF-55 · `grep -q` at the end of a pipefail pipeline fails at random
-- **Trigger:** a shell check under `set -o pipefail` that pipes more than one line into `grep -q` (a log sentinel such as `tail -n 120 log | sed … | grep -qxF OK`).
-- **Symptom:** the check fails intermittently, more often when the CPU is busy. `grep -q` exits at the first match, the upstream command dies writing to the closed pipe, and pipefail reports the pipeline as failed. Alerts fire for a sentinel that is present.
+### VF-55 · `grep -q` at the end of a pipefail pipeline can fail at random
+- **Trigger:** a shell check under `set -o pipefail` that pipes output into `grep -q` (a log sentinel such as `tail -n 120 log | sed … | grep -qxF OK`).
+- **Symptom:** the check can fail intermittently, more often when the CPU is busy. `grep -q` exits at the first match; if the upstream command still writes after that, it dies on the closed pipe and pipefail reports the pipeline as failed. Alerts fire for a sentinel that is present.
 - **Fix:** let grep read to the end: `grep -xF -- "$want" >/dev/null` instead of `grep -q`. Before acting on a "sentinel missing" alert, read the log itself.
 - **Source:** field report, December 2026.

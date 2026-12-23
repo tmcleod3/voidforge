@@ -43,8 +43,8 @@ paths:
 
 ### VF-59 · A cut-off model reply must not read as "nothing to do"
 - **Trigger:** a batch or background LLM job that parses a structured reply and treats a missing or empty result as no work.
-- **Symptom:** a truncated reply, parsed leniently, becomes a confident empty answer ("no suggestions") sent on to people. On current models, thinking counts against `max_tokens`, so a limit sized for the output alone cuts the reply off.
-- **Fix:** size `max_tokens` for thinking plus output. After the call, fail the run unless the stop reason is a normal end of turn, and fail it if the text doesn't parse. Never map a cut-off, a refusal or a parse failure to an empty result; let the job queue retry and the alerting fire.
+- **Symptom:** a truncated reply, parsed leniently, becomes a confident empty answer ("no suggestions") sent on to people. With models whose thinking counts against the output limit (for example Anthropic adaptive thinking and `max_tokens`), a limit sized for the output alone cuts the reply off.
+- **Fix:** size the output limit for thinking plus output. After the call, fail the run unless the provider reports its normal completion reason (`end_turn` for Anthropic), and fail it if the reply doesn't match the expected schema. Never map a cut-off, a refusal or a parse failure to an empty result. Let the job fail visibly so alerting fires; retry cut-offs, but don't retry refusals blindly.
 - **Verify:** a test feeds a cut-off reply, a refusal and invalid JSON. Each fails the run and sends nothing.
 - **Source:** field report, December 2026.
 

@@ -12,9 +12,10 @@ has() { printf '%s' "$flat" | grep -Eqi -- "$1"; }   # case-insensitive: SQL
 hasc() { printf '%s' "$flat" | grep -Eq -- "$1"; }   # case-sensitive: flags (-f vs -F, -n vs -N)
 
 reason=""; lesson=""
-# VF-01: judged per rsync by vf_rsync_risky (checks/lib.sh), which lists its known limits.
+# VF-01, VF-22, VF-51: judged per command by vf_rsync_risky and vf_proc_risk (checks/lib.sh), which list their limits.
 . "$(dirname "$0")/../checks/lib.sh" 2>/dev/null || exit 0
-if vf_rsync_risky "$cmd"; then
+case "$cmd" in *pkill*|*docker*) pr="$(vf_proc_risk "$cmd")" || pr="";; *) pr="";; esac
+if [[ $cmd == *rsync* ]] && vf_rsync_risky "$cmd"; then
   lesson=VF-01; reason="rsync --delete excludes no runtime-content folder (uploads, avatars, media, storage, data, .env), so files that exist only on the server get deleted. Exclude them, use a filter file, or run with --dry-run --itemize-changes first."
 elif hasc '(^|[;&|[:space:]])(sudo[[:space:]]+)?rm[[:space:]]+(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)' &&
      has 'rm[[:space:]].*([[:space:]]["'"'"']?/["'"'"']?([[:space:]]|$|\*)|[[:space:]]["'"'"']?~/?["'"'"']?([[:space:]]|$)|\$\{?HOME\}?/?["'"'"']?([[:space:]]|$)|/var/lib|/srv/|/etc/|/opt/|uploads|avatars|backups?([/[:space:]]|$)|/data([/[:space:]]|$)|[[:space:]]data/?([[:space:]]|$)|media/|pgdata|\.git([[:space:]]|$))'; then
@@ -26,16 +27,14 @@ elif ! has '^[[:space:]]*(grep|rg|ag|git[[:space:]]+grep)[[:space:]]' && { has '
 elif hasc 'git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+push([[:space:]][^;&|]*)?[[:space:]](--force|-[a-zA-Z]*f[a-zA-Z]*|\+[a-z0-9_/.-]+)([[:space:]]|$)' && ! has '--force-with-lease'; then
   lesson=G-PUSH;   # guard rule with no field-report lesson behind it (G-*, not VF-*)
   reason="git push --force can discard remote commits. Prefer --force-with-lease, and confirm the branch with git branch --show-current."
-elif hasc '(^|[;&|[:space:]])pkill([[:space:]]+(-[[:alnum:]]*[^FGgPUtusJ[:space:][:punct:]]|-[[:alnum:]]*[FGgPUtusJ][[:space:]]+[^;&|[:space:]]+))*[[:space:]]+[^-;&|[:space:]][^;&|[:space:]]*([[:space:]]+[^;&|[:space:]]+)*[[:space:]]+-[[:alnum:]]'; then
-  # an option after the pattern: BSD pkill (macOS) reads it as another pattern, so -n matches every "-n" command line.
-  # Limits: a quoted pattern containing " -x" asks wrongly; a signal name ending in a value letter (-HUP) hides a later option.
-  lesson=VF-22; reason="On macOS, pkill reads every word after the pattern as another pattern, so a trailing option such as -n kills every process whose command line contains it. Put all options before the pattern, or better, kill the PID you started (cmd & P=\$!; kill \$P)."
-elif hasc '(^|[;&|[:space:]])pkill[[:space:]]+(-[a-zA-Z0-9]*[[:space:]]+)*-[a-zA-Z0-9]*f' && ! has 'pkill[^|;&]*\[[^]]+\]'; then
+elif [ "$pr" = pkill-trailing ]; then   # vf_proc_risk (checks/lib.sh) judges each command; limits listed there
+  lesson=VF-22; reason="On macOS, pkill can read words after the pattern as more patterns; with -f a trailing option such as -n matches unrelated command lines. Put every option before the pattern, or better, kill the PID you started (cmd & P=\$!; kill \$P)."
+elif [ "$pr" = pkill-self ]; then
   lesson=VF-22; reason="pkill -f can match this shell's own command line and kill it mid-run. Use a pidfile (pkill -F) or the bracket trick: pkill -f '[s]erver.js'."
 elif has 'docker[[:space:]]+(volume[[:space:]]+(rm|prune)|system[[:space:]]+prune[^|;&]*--volumes|compose[[:space:]].*down[^|;&]*(-v|--volumes))'; then
   lesson=VF-28; reason="This removes Docker volumes, which often hold the only copy of a database. Back up first."
-elif hasc 'docker[[:space:]]+(image|system)[[:space:]]+prune([[:space:]]+[^|;&[:space:]]+)*[[:space:]]+(--all|-[a-zA-Z]*a[a-zA-Z]*)([[:space:]=]|$)'; then
-  lesson=VF-51; reason="prune -a removes every image no running container uses, including rollback tags. Keep the N newest rollback tags explicitly and prune only dangling layers and build cache."
+elif [ "$pr" = prune-all ]; then
+  lesson=VF-51; reason="prune -a removes every image no container uses, including tagged rollback images. Keep the N newest rollback tags explicitly and prune only dangling layers and build cache."
 elif hasc '(fuser[[:space:]]+-k|kill[^|;&]*\$\(lsof[^)]*[[:space:]]-[a-zA-Z]*t)'; then
   lesson=VF-05; reason="Killing the port directly races the process manager, which restarts the OLD build. Reload through pm2/systemctl/docker compose instead."
 fi
