@@ -21,7 +21,7 @@ case "${1:-}" in
   fired)
     days="${2:-1}"; since="$(date -u -v-"${days}"d +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "-${days} day" +%Y-%m-%dT%H:%M:%SZ)"
     [ -f "$home/fired.log" ] || { echo "No fired.log yet."; exit 0; }
-    awk -F'\t' -v s="$since" -v p="$(pwd)" '$1 >= s && index($0, p) { print }' "$home/fired.log"
+    awk -F'\t' -v s="$since" -v p="$(pwd)" '$1 >= s && ($5 == p || index($5, p "/") == 1) { print }' "$home/fired.log"   # field 5 = cwd; this folder or below, not /proj matching /project
     echo "(entries since $since for $(pwd))" ;;
   save)
     [ $# -ge 3 ] || { echo "usage: debrief.sh save <lesson-id> <what it saved>" >&2; exit 2; }
@@ -55,6 +55,7 @@ case "${1:-}" in
   stats)
     echo "fired (by lesson):"; [ -f "$home/fired.log" ] && cut -f3 "$home/fired.log" | sort | uniq -c | sort -rn
     echo "saves (by lesson):"; [ -f "$home/saves.log" ] && cut -f2 "$home/saves.log" | sort | uniq -c | sort -rn
+    echo "(G-* ids are guard rules with no field-report lesson behind them.)"
     echo "total saves: $( [ -f "$home/saves.log" ] && wc -l < "$home/saves.log" | tr -d ' ' || echo 0)" ;;
   *) sed -n '2,7p' "$0"; exit 2 ;;
 esac
