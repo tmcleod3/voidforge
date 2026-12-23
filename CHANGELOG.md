@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ---
 
+## [24.1.0] - 2026-12-23
+
+### Twelve field lessons and a pkill fix
+
+- **Fixed**: VF-22 and its guard. On macOS, BSD `pkill` reads every word after the pattern as another pattern, so `pkill -f '[n]ext-server' -n` kills every process with `-n` in its command line. The bracket trick switched the guard off for that line, and `pkill node -f` passed too. The guard now asks whenever an option follows the pkill pattern; the plain bracket trick stays allowed. The lesson now says: options first, and better, kill the PID you started.
+- **Added**: the guard asks before `docker image prune -a` and `docker system prune -a`, which delete rollback images (VF-51).
+- **Added**: ten lessons, VF-51 to VF-60.
+  - deploy: VF-51 (image prune deletes rollback tags), VF-52 (Next.js `/_next/image` is live even when unused; affected versions checked against GitHub advisories), VF-53 (a deploy breaks open tabs' lazy chunks).
+  - host: VF-54 (a cron log folder its user can't write means the job never starts), VF-55 (`grep -q` at the end of a pipefail pipeline).
+  - data: VF-56 (DDL queues behind idle transactions), VF-57 (retrying a create makes duplicates).
+  - auth: VF-58 (SSRF guards that check only the name or swallow their own refusal).
+  - ai: VF-59 (a cut-off reply read as "nothing to do"), VF-60 (SDK timeouts multiply with your own retries).
+- **Changed**: two lessons merged into existing ones. VF-24 now covers process caches that RLS doesn't reach; VF-30 now covers passwords stored at sign-up (account pre-hijacking). The corpus is at its cap of 60.
+- **Changed**: new path triggers so these load only for matching files (for example `next.config.*`, `vite.config.*`, crontabs, watchdog and sentinel scripts, sign-up, invite and SSRF-guard files, retry and integration code).
+- **Tests**: guard rows for each change, both asking and allowed; seen failing against the 24.0.1 guard.
+
 ## [24.0.1] - 2026-12-23
 
 ### Guard and install fixes

@@ -1,6 +1,6 @@
 # Version
 
-**Current:** 24.0.1
+**Current:** 24.1.0
 
 ## Versioning Scheme
 
@@ -14,6 +14,7 @@ This project uses [Semantic Versioning](https://semver.org/):
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 24.1.0 | 2026-12-23 | Ten new field lessons (60 total), two lessons extended, VF-22 pkill fix in lesson and guard, guard asks on `docker image/system prune -a` |
 | 24.0.1 | 2026-12-23 | Guard and install fixes: VF-01 judges each rsync on its own; uninstall, unhook, VF-16 and npm wording |
 | 24.0.0 | 2026-12-22 | The Field Manual: plugin rebuild (lessons, checks, guard hook, review, campaign, cast); v23 archived |
 | 23.27.0 | 2026-07-14 | **Field Report Triage — #406 closed (the last open report), release-discipline gates.** `/debrief --inbox` triaged #406 — the v23.26.0→.1 session's own finding, that mandatory method-doc additions shipped without their paired command files and forced an entire extra patch — and applied all three accepted RCs so `/git` now enforces mechanically what a follow-on `/review` had to catch by hand. **RC-1 (HIGH):** Command↔Doc Sync promoted advisory → **release gate** (`/git` Step 5.5, `RELEASE_MANAGER.md` Step 5.75, + Verification-Checklist line) — a MANDATORY method-doc addition (required step/probe/sweep/numbered gate) must sync its paired command file the same release; advisory context still delegates. Rule named in `SUB_AGENTS.md`: the command file is the executable spec the agent runs from. **RC-2 (MED):** new `/git` **Step 5.7 Count-Drift Sweep** enforces BUILD_PROTOCOL Principle #11 mechanically (`ls … \| wc -l` vs doc scalars, prefer SSOT pointers) + Verification-Checklist line. **RC-3 (MED):** Removal Sweep → **Removal & Behavior-Change Sweep** (Step 3.5 + RELEASE_MANAGER section) — a behavior *change*, not just a removal, must sweep the docs that teach the old behavior. Also relocated Steps 5.5/5.7 to their correct pre-push slot (were physically after Step 7/Publish). Docs-only; test suite unchanged (1429). Dep `^23.26.1` → `^23.27.0`. |

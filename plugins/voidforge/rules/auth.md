@@ -14,18 +14,25 @@ paths:
   - "**/*billing*"
   - "**/*payment*"
   - "**/*checkout*"
+  - "**/*signup*"
+  - "**/*sign-up*"
+  - "**/*registration*"
+  - "**/*invite*"
+  - "**/*ssrf*"
+  - "**/*safe*fetch*"
+  - "**/*url*guard*"
 ---
 
 # VoidForge field lessons: auth, sessions, webhooks, payments
 
 These passed green CI in real projects. Treat each as a review question for the code you are writing.
 
-### VF-30 · Never link accounts on an unverified email claim
-- **Trigger:** Sign in with Apple, Google or any OIDC provider that links to or merges an existing account by email.
-- **Symptom:** account takeover. One provider's exchange checked `email_verified`; the sibling provider's didn't. 429 green tests did not catch it.
-- **Fix:** link by email only when the IdP asserts the email is verified, for *every* provider path. Apple sends `email_verified` as a string or a boolean, and private-relay addresses complicate it. Otherwise create a new account or require a signed-in linking step.
-- **Verify:** a test signs in through each provider with `email_verified: false` and an existing user's email. It must not get that user's session.
-- **Source:** FR #388.
+### VF-30 · Never attach an account or a password to an email its owner hasn't confirmed
+- **Trigger:** Sign in with Apple, Google or any OIDC provider that links to or merges an existing account by email. Also email-and-password sign-up or invitations in an app that already has accounts, invites or bookings tied to an email address.
+- **Symptom:** account takeover. One provider's exchange checked `email_verified`; the sibling provider's didn't. 429 green tests did not catch it. In sign-up, a password typed at registration and stored until the confirmation link is clicked lets a stranger pre-register someone else's address: when the owner confirms, the stranger's password is on the owner's account.
+- **Fix:** link by email only when the IdP asserts the email is verified, for *every* provider path. Apple sends `email_verified` as a string or a boolean, and private-relay addresses complicate it. Otherwise create a new account or require a signed-in linking step. For sign-up, take only a name and an email, and ask for the password on the page the confirmation link opens. Answer a known and an unknown address the same way (same screen, similar timing), and give account emails their own rate limit so they can't exhaust the sign-in link limit.
+- **Verify:** a test signs in through each provider with `email_verified: false` and an existing user's email; it must not get that user's session. A second test registers a victim's address as a stranger, the victim completes the confirmation link, and the stranger's password does not sign in.
+- **Source:** FR #388; field report, December 2026.
 
 ### VF-31 · Resolve the webhook's user from what *you* sent, not from the payload's email
 - **Trigger:** a payment or subscription webhook that grants entitlements.
@@ -68,3 +75,10 @@ These passed green CI in real projects. Treat each as a review question for the 
 - **Symptom:** the DB copy is encrypted, but pub/sub messages, SSE or WebSocket broadcasts, logs and API responses still carry plaintext.
 - **Fix:** grep the variable through every consumer in the same change.
 - **Source:** Kenobi "Encryption Egress Audit".
+
+### VF-58 · An SSRF guard that checks only the name, or swallows its own refusal
+- **Trigger:** code that fetches a URL a user or a document supplied, behind a guard against internal addresses.
+- **Symptom:** internal addresses get through. In one guard the refusal was a subclass of `ValueError`, raised inside `try: ipaddress.ip_address(host) except ValueError`, so the guard's own `except` caught it and an IP-literal URL passed. Checks on the hostname alone are also bypassed by DNS and by redirects.
+- **Fix:** work out the condition inside the `try`, and raise the refusal after it. Resolve the hostname and check every resolved address, on every redirect hop. Follow redirects yourself instead of letting the HTTP client do it.
+- **Verify:** in tests, make the resolver fail the test if it is called, and prove refused inputs (IP literals, internal names) never reach DNS. Add one test where an allowed host redirects to an internal address.
+- **Source:** field report, December 2026.

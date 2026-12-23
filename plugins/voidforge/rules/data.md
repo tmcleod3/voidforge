@@ -12,6 +12,9 @@ paths:
   - "**/*tenant*"
   - "**/conftest.py"
   - "**/db/**"
+  - "**/*retry*"
+  - "**/*idempot*"
+  - "**/integrations/**"
 ---
 
 # VoidForge field lessons: databases, migrations, tenancy and RLS
@@ -23,8 +26,9 @@ Run the named check when one exists: `~/.voidforge/bin/vf-check <name>`.
 - **Symptom:** isolation tests are green, and stay green when you delete the policy. The test connection's role bypasses RLS: Postgres superusers always do, and Docker images default to one.
 - **Fix:** run the assertions as a non-owner app role (`SET LOCAL ROLE app_user` inside a SAVEPOINT, the `db_as_app` fixture pattern). The table owner also bypasses RLS unless `FORCE ROW LEVEL SECURITY` is set.
 - **Verify:** drop or disable the policy. At least one test must go red.
+- **Also:** RLS covers SQL, not process caches. A cache of rows (options, schema, dedup results) filled by whichever tenant came first is served to the next without touching SQL. Key every such cache by the session's tenant. To test, seed a second tenant with a canary value in every table, use the app as that tenant first, then walk every endpoint as the first tenant and look for the canary.
 - **Check:** `vf-check bypassrls [database-url]`
-- **Source:** pattern `rls-test-fixture.py`; multi-tenant field reports.
+- **Source:** pattern `rls-test-fixture.py`; multi-tenant field reports; field report, December 2026.
 
 ### VF-25 · Idempotent boot-time DDL still fails on ownership
 - **Trigger:** `CREATE TABLE IF NOT EXISTS`, `CREATE INDEX` or a migration runner executed at app boot.
@@ -55,3 +59,16 @@ Run the named check when one exists: `~/.voidforge/bin/vf-check <name>`.
 - **Symptom:** a cron job, systemd unit, PM2 app or login shell that read the store breaks days later.
 - **Fix:** before deletion, search crontab, systemd units, PM2 ecosystem files and shell profiles, not just the repo. Re-trigger each consumer after migrating.
 - **Source:** FR #394; pattern `credential-store-migration.md`.
+
+### VF-56 · DDL queues behind idle transactions and stalls every reader
+- **Trigger:** an `ALTER TABLE` or other lock-taking migration on a live Postgres database, including a "harmless" dry run inside `BEGIN … ROLLBACK`.
+- **Symptom:** the statement hangs or times out. It needs an ACCESS EXCLUSIVE lock and waits behind any open transaction on the table, such as a worker idle in transaction or holding a read lock through a slow model or network call. While it waits, every later query on that table queues behind it.
+- **Fix:** run lock-taking migrations in one transaction with `SET lock_timeout` (seconds, not minutes). Give app roles `idle_in_transaction_session_timeout` and `lock_timeout`, and turn on `log_lock_waits`. In code, commit or end the read transaction before any network or model call.
+- **Source:** field report, December 2026.
+
+### VF-57 · Retrying a create makes duplicates
+- **Trigger:** an API call that creates something (a page, record or message) wrapped in a generic retry on timeouts, transport errors and 5xx. Also a check-then-create that uses the provider's search to see whether the object exists.
+- **Symptom:** duplicate objects. The first create succeeded and only its response was lost, so the retry made a second one. Search indexes lag, so a second creator misses an object made seconds earlier.
+- **Fix:** use an idempotency key where the API offers one. Otherwise, before retrying a create, look the object up by a key you chose or by exact properties. Keep an in-process record of objects created in the last few minutes, and check it before the provider's search.
+- **Verify:** a test makes the first create succeed but drop its response. Exactly one object exists afterwards.
+- **Source:** field report, December 2026.

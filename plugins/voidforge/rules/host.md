@@ -13,6 +13,12 @@ paths:
   - "**/wrangler.toml"
   - "**/_headers"
   - "**/_redirects"
+  - "**/crontab*"
+  - "**/cron.d/**"
+  - "**/*.cron"
+  - "**/*watchdog*"
+  - "**/*sentinel*"
+  - "**/*healthcheck*"
 ---
 
 # VoidForge field lessons: hosts, systemd, reverse proxies, Cloudflare
@@ -72,14 +78,26 @@ Run the named check when one exists: `~/.voidforge/bin/vf-check <name>`.
 - **Fix:** install runtimes outside `$HOME` (`/opt/<app>`). Before tightening a parent dir, list every service account that traverses it. Exercise the *real* production launch path once before arming anything autonomous.
 - **Source:** FR #372, #382.
 
-### VF-22 · `pkill -f <pattern>` can kill its own shell
-- **Trigger:** `pkill -f` in a script or one-liner whose own command line contains the pattern.
-- **Symptom:** the script dies mid-operation (exit 144) halfway through a daemon flip.
-- **Fix:** use a pidfile (`pkill -F`) or the bracket trick `pkill -f '[s]tart-worker.mjs'`.
-- **Source:** FR #394.
+### VF-22 · `pkill` can kill its own shell, or every app whose command line shares an option
+- **Trigger:** `pkill` or `pgrep` in a script or one-liner, especially with `-f`.
+- **Symptom:** the script dies mid-operation (exit 144) because its own command line contains the pattern. Separately, on macOS (BSD `pkill`), options stop at the first pattern and every later word is another pattern: `pkill -f '[n]ext-server' -n` kills every process with `-n` in its command line, which can take down Docker Desktop and other apps at once. Linux accepts options in any order, so the same line is harmless there.
+- **Fix:** best, stop only the process you started, by PID: `cmd & P=$!; …; kill "$P"`, or a pidfile with `pkill -F`. If you must match by name, put every option before the pattern, use the bracket trick (`pkill -f '[s]tart-worker.mjs'`) so the shell doesn't match itself, and list first with the same arguments (`pgrep -lf …`).
+- **Source:** FR #394; field report, December 2026.
 
 ### VF-23 · Persistent agent jobs need OS schedulers
 - **Trigger:** scheduling a recurring local job for Claude or a daemon.
 - **Symptom:** a session cron looks created but does not survive the session. Cloud triggers have no local filesystem.
 - **Fix:** use launchd (macOS) or systemd timers (Linux) that call the `claude` CLI or the script directly.
 - **Source:** LESSONS "CronCreate and RemoteTrigger limitations".
+
+### VF-54 · A cron line that logs to a folder its user can't write never runs the job
+- **Trigger:** a crontab line for a normal user that ends in `>> /var/log/<name>.log 2>&1`, or any redirect into a folder that user doesn't own.
+- **Symptom:** the job (a nightly backup, for example) leaves no output, no log file and no error. The shell opens the redirect before it runs the command; when that fails, the command never starts, and the error goes only to cron's mail, which most servers don't deliver. The crontab looks right in every review.
+- **Fix:** log to a folder the cron user owns. Have the installer create it and test a write as that user. After installing, run the exact crontab line once with `sh -c` as that user from their home folder, then check for the finished artifact. Alert on the age of the last success, from outside the job.
+- **Source:** field report, December 2026.
+
+### VF-55 · `grep -q` at the end of a pipefail pipeline fails at random
+- **Trigger:** a shell check under `set -o pipefail` that pipes more than one line into `grep -q` (a log sentinel such as `tail -n 120 log | sed … | grep -qxF OK`).
+- **Symptom:** the check fails intermittently, more often when the CPU is busy. `grep -q` exits at the first match, the upstream command dies writing to the closed pipe, and pipefail reports the pipeline as failed. Alerts fire for a sentinel that is present.
+- **Fix:** let grep read to the end: `grep -xF -- "$want" >/dev/null` instead of `grep -q`. Before acting on a "sentinel missing" alert, read the log itself.
+- **Source:** field report, December 2026.

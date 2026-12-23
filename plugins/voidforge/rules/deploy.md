@@ -13,6 +13,9 @@ paths:
   - "**/*.env"
   - ".github/workflows/*deploy*"
   - ".github/workflows/*release*"
+  - "**/next.config.*"
+  - "**/vite.config.*"
+  - "**/*prune*"
 ---
 
 # VoidForge field lessons: deploy scripts and release config
@@ -110,3 +113,25 @@ These come from real production failures. Apply the fix when the trigger matches
 - **Symptom:** missing runtime deps, wrong env var names, missing directories, process manager not installed, sending domain not verified (the email API returns 403).
 - **Fix:** after the first deploy, check the process manager status and the env vars the app actually loaded. Send one real email, and complete one real sign-in. Fire every external credential once against the provider's live API. Env-var-set is not done.
 - **Source:** FR #147, #360.
+
+### VF-51 · `docker image prune -a` deletes your rollback images
+- **Trigger:** `docker image prune -a` or `docker system prune -a` in a cron job or deploy script on a host that keeps earlier images as rollback tags.
+- **Symptom:** a rollback tag is an image no running container uses, which is exactly what `-a` removes. Rollback targets vanish silently after the filter age. In the other direction, rollback tags that are never trimmed fill the disk after a few deploys of a large image.
+- **Fix:** replace blanket prunes with a step that keeps the N newest rollback tags per repository and untags the rest, reporting (never forcing) any tag docker refuses to drop. Then prune only dangling layers and build cache. Run it at the end of every successful deploy, and print free space.
+- **Verify:** after the step runs, `docker images` still lists the N newest rollback tags.
+- **Source:** field report, December 2026.
+
+### VF-52 · Next.js serves `/_next/image` even when nothing uses it
+- **Trigger:** deploying, reviewing or inheriting a self-hosted Next.js site.
+- **Symptom:** the image optimizer is on by default, so a site that never uses `next/image` still exposes an image decoder to the internet. GitHub advisories GHSA-2xp9-vwfh-vxw4 (AVIF) and GHSA-2464-fhr4-w9xw (SVG, on glibc Linux) rate it critical remote code execution. As of December 2026: next 10.0.0 to 15.5.27 and 16.0.0 to 16.4.0 are affected, and no 14.x release is patched.
+- **Fix:** if the app never uses `next/image`, set `images: { unoptimized: true }`, which turns the endpoint off. Otherwise upgrade next to 15.5.28 or later, or 16.4.1 or later, and make sure the `sharp` that runs (inside the container, not only in the lockfile) is 0.35.5 or later. Until the deploy, block the path at the proxy or CDN. Re-check the advisories for newer ranges.
+- **Verify:** `curl -s -o /dev/null -w '%{http_code}' https://<host>/_next/image`. 400 means the optimizer is live, 404 means it is off. A 200 may be a single-page app's catch-all, so check by hand.
+- **Not this:** static exports, and platforms that run their own image service.
+- **Source:** field report, December 2026; GitHub advisories checked December 2026.
+
+### VF-53 · A frontend deploy breaks open tabs' lazy chunks
+- **Trigger:** a Vite or React SPA with hashed, lazily loaded route chunks.
+- **Symptom:** after each deploy, a tab opened before it navigates to a route it hasn't loaded yet and fails with `Failed to fetch dynamically imported module`. The old chunk names now return 404.
+- **Fix:** listen for `vite:preloadError`, and have the error boundary recognise the browser-specific chunk-load messages. Reload the page at most once per 30 seconds per tab (keep the time in sessionStorage, so a truly broken chunk cannot loop), and say the app was updated. Serve `index.html` and the SPA entry routes with `Cache-Control: no-cache`, and hashed assets as immutable.
+- **Verify:** open a route, deploy a new build, then navigate to an unvisited route in the same tab. It reloads once and works.
+- **Source:** field report, December 2026.
