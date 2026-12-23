@@ -65,7 +65,8 @@ for c in 'rsync -az --delete ./ h:/app' 'rm -rf /var/lib/postgresql' 'sudo rm -r
          'docker system prune -af&& echo done' 'docker --context prod image prune -a' \
          'pkill -f "[n]ext-server" Docker' '(pkill -f "next-server" -n)' 'fuser -n tcp 3000 -k' 'rm -f -r /etc/nginx' \
          "env pkill -f '[n]ode' -n" "command pkill -f '[n]ode' -n" 'nohup pkill -f node' 'fuser -k3000/tcp' \
-         'ls | xargs rm -rf /var/lib/app'; do
+         'ls | xargs rm -rf /var/lib/app' 'for d in a b; do rm -rf /var/lib/$d; done' 'if true; then rm -rf /etc/nginx; fi' \
+         '! rm -rf /srv/app' 'rm -rf $(pwd)/uploads'; do
   [ "$(decision "$G" "$c")" = ask ] && ok "asks: $c" || bad "should ask: $c"
 done
 for c in 'rsync -az --delete --exclude uploads ./ h:/app' 'rsync -azn --delete ./ h:/app' 'rm -rf node_modules dist .next' \
@@ -79,7 +80,7 @@ for c in 'rsync -az --delete --exclude uploads ./ h:/app' 'rsync -azn --delete .
          'grep -rn "rm -rf /etc/nginx" docs/' 'echo "rm -rf /etc/nginx"' 'echo "foo" && git commit -m "rm -rf /etc/nginx"' \
          $'fuser -n tcp 3000\nls -k' 'command -v docker image prune -a' 'git commit -m "document fuser and the -k flag"' \
          'echo "read the fuser manual for -k"' 'grep -rn "fuser" docs/ -k' 'grep -n rm /var/lib -r' \
-         'git commit -m "call rm only with --recursive after checking /var/lib"'; do
+         'git commit -m "call rm only with --recursive after checking /var/lib"' 'echo "do rm -rf /etc"'; do
   [ "$(decision "$G" "$c")" = - ] && ok "allows: $c" || bad "should allow: $c"
 done
 mkdir -p "$T/ro" && chmod 555 "$T/ro"; out="$(jq -cn '{tool_input:{command:"rm -rf /"}}' | VF_HOME="$T/ro" bash "$G" 2>&1)"; chmod 755 "$T/ro"

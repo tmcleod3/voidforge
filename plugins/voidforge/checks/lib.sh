@@ -81,9 +81,9 @@ vf_cmdwords() {
 VF_RMPATH='( /( |$|\*)| ~/?( |$)|\$\{?HOME\}?/?( |$)|/var/lib|/srv/|/etc/|/opt/|uploads|avatars|backups?(/| |$)|/data(/| |$)| data/?( |$)|media/|pgdata|\.git( |$))'   # VF-14 paths; words are space-joined, quotes gone
 # vf_proc_risk <command text>: prints pkill-trailing, pkill-self, prune-all, rm-data or fuser-kill for the
 # first risky pkill, docker prune, recursive rm on a VF_RMPATH path or fuser -k, judged per command on
-# its words. Peels VAR=x and the wrappers sudo, env, command (not -v/-V), nohup, exec, time, xargs, {
-# and !. Known limits: ssh "…", env -S, an unquoted $( ) inside an argument, a quoted word holding < or >
-# (read as a redirection), docker global options not listed below, pkill options not in BSD's set.
+# its words. Peels VAR=x, the wrappers sudo, env, command (not -v/-V), nohup, exec, time, xargs, and
+# the shell words { ! do then else elif if while until. Known limits: ssh "…", env -S, a quoted word
+# holding < or > (read as a redirection), docker global options not listed below, pkill options not in BSD's set.
 vf_proc_risk() {
   local line t i n opts pat all wv; local -a w
   while IFS= read -r line; do
@@ -94,7 +94,7 @@ vf_proc_risk() {
         [A-Za-z_]*=*) i=$((i+1)); continue;;
       esac
       case "${t##*/}" in
-        sudo) wv='-[ugCDhprtU]';; env) wv='-[uPS]';; exec) wv='-a';; xargs) wv='-[IJLnPRsdEe]';; nohup|time|\{|!) wv='-@';;
+        sudo) wv='-[ugCDhprtU]';; env) wv='-[uPS]';; exec) wv='-a';; xargs) wv='-[IJLnPRsdEe]';; nohup|time|\{|!|do|then|else|elif|if|while|until) wv='-@';;
         command) wv='-@'; case "${w[$((i+1))]-}" in -[vV]) continue 2;; esac;;   # command -v only looks up
         *) break;;
       esac; i=$((i+1))
@@ -126,5 +126,6 @@ vf_proc_risk() {
         --help|-h) all=0; break;; --all|--all=true|--all=1) all=1;; --*) ;; -*a*) all=1;; esac; i=$((i+1)); done
       [ $all = 1 ] && { echo prune-all; return; };;
     esac
-  done < <(vf_cmdwords "$1")
+  done < <(vf_cmdwords "$1"   # and a copy with each $(...) as one word, so an argument stays with its command
+            [[ $1 == *'$('* ]] && vf_cmdwords "$(printf '%s' "$1" | sed -E 's/\$\([^()]*\)/X/g')")
 }
