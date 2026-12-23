@@ -267,6 +267,45 @@ want="$(sed -n 's/.*must be \([0-9]\) or fewer.*/\1/p' "$P/rules/host.md")"; hav
 # 5. nothing claims the npm packages are already deprecated
 ! grep -nE 'packages? .*(are|is) deprecated|^- \*\*Deprecated\*\*: the npm' "$R/README.md" "$R/CHANGELOG.md" "$R/docs/website-brief.md" && ok "no premature npm-deprecated claim" || bad "docs claim npm deprecation"
 
+echo "rsync table (Codex review cases: H = must ask, M/C = controls)"
+mkdir -p "$T/rt"; n=0
+while IFS="$(printf '\t')" read -r id want cmd; do
+  n=$((n+1)); g="$(decision "$G" "$cmd")"
+  printf '%s\n' "$cmd" > "$T/rt/$n.sh"; bash "$P/checks/rsync-excludes.sh" "$T/rt/$n.sh" >/dev/null 2>&1 && c=- || c=ask
+  [ "$g" = "$want" ] && [ "$c" = "$want" ] && ok "rsync $id: $want" || bad "rsync $id: want $want, guard $g, check $c" "$cmd"
+done <<'CASES'
+H1	ask	rsync -a --delete -e 'ssh -F ./ssh_config' build/ fixture.invalid:site/
+H2	ask	rsync -a --delete --delete-excluded --exclude=uploads/ build/ fixture.invalid:site/
+H3	ask	rsync -an --delete build/ fixture.invalid:site/ && rsync -a --delete build/ fixture.invalid:site/
+H4	ask	rsync -a --delete --exclude=uploads/ build/ alpha.invalid:site/ && rsync -a --delete build/ beta.invalid:site/
+H5	ask	rsync -a --delete build/ fixture.invalid:site/ # try --dry-run first
+H6	ask	sudo -n rsync -a --delete build/ fixture.invalid:site/
+H7	ask	/usr/bin/rsync -a --delete build/ fixture.invalid:site/
+H8	ask	rsync -a --delete --exclude=uploads/cache/ build/ fixture.invalid:site/
+H13	ask	rsync -a --delete --exclude 'uploads/*.tmp' build/ fixture.invalid:site/
+M1	-	rsync -a --delete --filter='-r uploads/' build/ fixture.invalid:site/
+M2	-	rsync -a --delete --filter=P_uploads/ build/ fixture.invalid:site/
+M3	-	rsync -a --delete -f'P uploads/' build/ fixture.invalid:site/
+M6	-	rsync -a --delete '--exclude' 'uploads/' build/ fixture.invalid:site/
+M7	-	rsync -a --delete --exclude	'uploads/' build/ fixture.invalid:site/
+C1	ask	rsync -az --delete build/ fixture.invalid:site/
+C2	ask	rsync -az --delete --exclude node_modules build/ fixture.invalid:site/
+C3	ask	rsync -az --delete --exclude metadata.json build/ fixture.invalid:site/
+C4	ask	rsync -a --del --exclude .git build/ fixture.invalid:site/
+C5	ask	rsync -aN --delete-after build/ fixture.invalid:site/
+C6	-	rsync -azn --delete build/ fixture.invalid:site/
+C7	-	rsync -a --delete --dry-run --itemize-changes build/ fixture.invalid:site/
+C8	-	rsync -az --delete --exclude=uploads/ build/ fixture.invalid:site/
+C9	-	rsync -a --delete --filter='P uploads/' build/ fixture.invalid:site/
+C10	-	rsync -a --delete --exclude-from=.rsyncignore build/ fixture.invalid:site/
+C11	-	rsync -a --delete --filter='protect /uploads/' build/ fixture.invalid:site/
+C12	-	rsync -a --delete --exclude='**/uploads/***' build/ fixture.invalid:site/
+C13	-	rsync -a build/ fixture.invalid:site/
+C14	ask	rsync -a --delete --exclude=.env.example build/ fixture.invalid:site/
+C15	-	rsync -a --delete --delete-excluded --filter='P uploads/' build/ fixture.invalid:site/
+CASES
+[ "$(decision "$G" "$(printf 'rsync -a \\\n  --delete ./ h:/app')")" = ask ] && ok "rsync: continued line still judged" || bad "rsync continuation"
+
 echo "lint"
 expect_rc 0 "tools/lint.sh" bash "$R/tools/lint.sh"
 
