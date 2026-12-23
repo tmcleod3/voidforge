@@ -66,7 +66,9 @@ for c in 'rsync -az --delete ./ h:/app' 'rm -rf /var/lib/postgresql' 'sudo rm -r
          'pkill -f "[n]ext-server" Docker' '(pkill -f "next-server" -n)' 'fuser -n tcp 3000 -k' 'rm -f -r /etc/nginx' \
          "env pkill -f '[n]ode' -n" "command pkill -f '[n]ode' -n" 'nohup pkill -f node' 'fuser -k3000/tcp' \
          'ls | xargs rm -rf /var/lib/app' 'for d in a b; do rm -rf /var/lib/$d; done' 'if true; then rm -rf /etc/nginx; fi' \
-         '! rm -rf /srv/app' 'rm -rf $(pwd)/uploads'; do
+         '! rm -rf /srv/app' 'rm -rf $(pwd)/uploads' 'docker exec app rm -rf /data' \
+         'ssh prod "cd /app && rm -rf /var/lib/postgresql"' 'bash -c "fuser -k 3000/tcp"' 'timeout 30 rm -rf /etc/nginx' \
+         'rm -rf $(echo /etc/nginx)'; do
   [ "$(decision "$G" "$c")" = ask ] && ok "asks: $c" || bad "should ask: $c"
 done
 for c in 'rsync -az --delete --exclude uploads ./ h:/app' 'rsync -azn --delete ./ h:/app' 'rm -rf node_modules dist .next' \

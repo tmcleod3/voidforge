@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   - `fuser -n tcp 3000 -k` passed: `-k` now counts anywhere in the fuser command (VF-05).
   - `rm -f -r /etc/nginx` passed: the recursive flag now counts anywhere in the rm command (VF-14).
   - `rm -rf /tmp/build && ls /etc/hosts` asked: the path check now reads only the rm's own command, not the next one.
-- **Changed**: rm and fuser are now judged like pkill: only as the command being run, after the same wrapper peeling, so text that merely mentions them (`git commit -m "…rm -rf…"`, `grep -n rm /var/lib -r`) no longer asks.
+- **Changed**: rm and fuser ask if either the 24.1.0 test matches (rm directly followed by its recursive flag, fuser directly followed by `-k`) or the new per-command test does (`rm -f -r`, `/bin/rm`, `( )`, backticks, `fuser -n tcp 3000 -k`). The 24.1.0 rm test now reads one command at a time, except on lines with ssh, docker, kubectl, `sh`/`bash`/`su`, `$(` or a backtick, which are still read whole; so `docker exec`, `ssh "…"`, `bash -c`, `timeout` and similar still ask.
 - **Fixed**: `env`, `command` (not `command -v`), `nohup`, `exec`, `time`, `xargs`, `VAR=value` and the shell words `{ ! do then else elif if while until` in front of pkill, rm, fuser or docker no longer hide it; an unquoted `$( )` inside an argument stays with its command. `ssh "…"` and `env -S` remain known limits.
 - **Tests**: one row per mistake plus near-miss rows that must still pass; the new ask rows and the `rm … && ls` row fail against the 24.1.0 guard.
 
