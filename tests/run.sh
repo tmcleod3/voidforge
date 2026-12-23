@@ -233,6 +233,17 @@ HOME="$T/uh/home" bash "$R/tools/unhook-v23.sh" --apply --remove-files "$T/uh/p"
 ! grep -q surfer-gate "$T/uh/p/.claude/settings.json" && grep -q context-awareness "$T/uh/home/.claude/settings.json" && [ -d "$T/uh/p/docs/mine" ] && [ ! -e "$T/uh/p/.claude/agents/batman-qa.md" ] \
   && ok "unhook: DIR-scoped, leaves user settings and unrelated empty dirs" || bad "unhook scope"
 
+echo "low fixes"
+mkdir -p "$T/lf/home" "$T/lf/proj" "$T/lf/project/sub"; L="$(cd "$T/lf" && pwd)"; now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+printf '%s\tcheck\tVF-01\trsync\t%s\tmine\n%s\tcheck\tVF-02\tspa\t%s\tsibling\n%s\tcheck\tVF-03\tx\t%s\tbelow\n' \
+  "$now" "$L/proj" "$now" "$L/project" "$now" "$L/proj/deep" > "$T/lf/home/fired.log"
+out="$(cd "$T/lf/proj" && VF_HOME="$T/lf/home" bash "$P/skills/debrief/debrief.sh" fired 1)"
+printf '%s' "$out" | grep -q mine && printf '%s' "$out" | grep -q below && ! printf '%s' "$out" | grep -q sibling \
+  && ok "debrief fired: this folder and below, not a sibling with the same prefix" || bad "debrief fired prefix match" "$out"
+mkdir -p "$T/lf/gh"; jq -cn '{tool_input:{command:"git push --force origin main"}}' | VF_HOME="$T/lf/gh" bash "$P/hooks/guard.sh" >/dev/null
+[ "$(cut -f3 "$T/lf/gh/fired.log")" = G-PUSH ] && ok "guard logs force-push as G-PUSH" || bad "guard force-push id" "$(cat "$T/lf/gh/fired.log")"
+grep -q 'never use it to write' "$P/agents/vf-lens.md" && ok "vf-lens states its Bash limits" || bad "vf-lens Bash note"
+
 echo "lint"
 expect_rc 0 "tools/lint.sh" bash "$R/tools/lint.sh"
 

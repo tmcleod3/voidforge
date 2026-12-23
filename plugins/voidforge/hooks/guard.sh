@@ -22,7 +22,8 @@ elif ! has '^[[:space:]]*(grep|rg|ag|git[[:space:]]+grep)[[:space:]]' && { has '
      has 'prisma[[:space:]]+migrate[[:space:]]+reset|db[[:space:]]+reset|dropdb[[:space:]]'; }; then
   lesson=VF-28; reason="Destructive SQL (DROP/TRUNCATE/unscoped DELETE/reset). Snapshot first (pg_dump -t), SELECT the WHERE scope, run in a transaction."
 elif hasc 'git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+push([[:space:]][^;&|]*)?[[:space:]](--force|-[a-zA-Z]*f[a-zA-Z]*|\+[a-z0-9_/.-]+)([[:space:]]|$)' && ! has '--force-with-lease'; then
-  lesson=GIT; reason="git push --force can discard remote commits. Prefer --force-with-lease, and confirm the branch with git branch --show-current."
+  lesson=G-PUSH;   # guard rule with no field-report lesson behind it (G-*, not VF-*)
+  reason="git push --force can discard remote commits. Prefer --force-with-lease, and confirm the branch with git branch --show-current."
 elif hasc '(^|[;&|[:space:]])pkill[[:space:]]+(-[a-zA-Z0-9]*[[:space:]]+)*-[a-zA-Z0-9]*f' && ! has 'pkill[^|;&]*\[[^]]+\]'; then
   lesson=VF-22; reason="pkill -f can match this shell's own command line and kill it mid-run. Use a pidfile (pkill -F) or the bracket trick: pkill -f '[s]erver.js'."
 elif has 'docker[[:space:]]+(volume[[:space:]]+(rm|prune)|system[[:space:]]+prune[^|;&]*--volumes|compose[[:space:]].*down[^|;&]*(-v|--volumes))'; then

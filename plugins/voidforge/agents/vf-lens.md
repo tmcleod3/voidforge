@@ -18,5 +18,5 @@ You are one adversarial reviewer with a single lens. Your brief names a lens fil
    - `lesson`: the matching lesson ID, if any.
 
    Put items outside the diff and its traced data paths under `pre_existing` (five at most).
-5. Do not edit files. Do not pad: zero findings is a valid result and better than speculation. Return JSON:
+5. Do not edit files. Bash is here to run `git diff`, tests, `curl` and one-off probes; never use it to write (`>`, `tee`, `sed -i`, `git commit`, `git checkout`, `git stash`, package installs). Do not pad: zero findings is a valid result and better than speculation. Return JSON:
    `{"lens":"…","findings":[…],"pre_existing":[…],"checked":["what you verified and found fine, one line each"]}`.
