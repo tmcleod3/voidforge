@@ -14,7 +14,7 @@ if [ -z "$base" ]; then
 fi
 [ -n "$base" ] || base="HEAD"
 git rev-parse --verify -q "$base^{commit}" >/dev/null || { echo "unknown base: $base" >&2; exit 2; }
-files="$( { git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)"
+files="$( { git diff --name-only -z "$base"; git ls-files -z --others --exclude-standard; } | tr '\0' '\n' | sort -u)"   # -z: names unquoted
 lines="$(git diff --numstat "$base" | awk '{a+=$1; d+=$2} END {print a+d+0}')"
 
 glob_re() { # glob -> ERE: **/ -> (.*/)? ; ** -> .* ; * -> [^/]* ; ? -> [^/]

@@ -5,7 +5,7 @@
 . "$(dirname "$0")/lib.sh"
 files=()
 if [ "${1:-}" = "--dir" ]; then
-  while IFS= read -r f; do files+=("$f"); done < <(vf_scripts "${2:-.}")
+  while IFS= read -r -d '' f; do files+=("$f"); done < <(vf_scripts "${2:-.}")
 else
   files=("$@")
 fi

@@ -325,6 +325,31 @@ C15	-	rsync -a --delete --delete-excluded --filter='P uploads/' build/ fixture.i
 CASES
 [ "$(decision "$G" "$(printf 'rsync -a \\\n  --delete ./ h:/app')")" = ask ] && ok "rsync: continued line still judged" || bad "rsync continuation"
 
+echo "hostile file names"
+RS=$'#!/bin/sh\nrsync -a --delete ./ fixture.invalid:/srv/app/\n'
+mkdir -p "$T/hn" && cd "$T/hn" && git init -q && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m 0
+printf '%s' "$RS" > "$(printf 'd\xc3\xa9ploy.sh')"; printf '%s' "$RS" > "$(printf 'd\xd0\xb5ploy.sh')"; printf '%s' "$RS" > '"q.sh'; printf '%s' "$RS" > "$(printf 'a\nb.sh')"
+n="$(bash "$P/checks/rsync-excludes.sh" --dir . | grep -c '^FAIL')"
+[ "$n" = 4 ] && ok "rsync-excludes scans non-ASCII, look-alike, quoted and newline names in git" || bad "git-quoted names skipped ($n/4)"
+mkdir -p "$T/hn2" && printf '%s' "$RS" > "$T/hn2/$(printf 'a\nb.sh')"
+expect_rc 1 "rsync-excludes scans a newline name outside git" bash "$P/checks/rsync-excludes.sh" --dir "$T/hn2"
+mkdir -p "$T/p|q&r" && printf '%s' "$RS" > "$T/p|q&r/a.sh" && git -C "$T/p|q&r" init -q
+expect_rc 1 "rsync-excludes scans a dir named with | and &" bash "$P/checks/rsync-excludes.sh" --dir "$T/p|q&r"
+printf '%s' "$RS" > x=y.sh
+expect_rc 1 "rsync-excludes reads a file named x=y.sh (not an awk assignment)" bash "$P/checks/rsync-excludes.sh" x=y.sh </dev/null
+printf 'eval "export $(cat .env)"\n' > ./-v.sh
+expect_rc 1 "env-eval reads a file named -v.sh (not a grep option)" bash "$P/checks/env-eval.sh" -v.sh
+printf 'fs.readFileSync(".git/refs/heads/main")\n' > "$(printf 'r\xc3\xa9f.js')"
+bash "$P/checks/git-sha.sh" . | grep -q "f.js reads git ref files" && ok "git-sha reads a non-ASCII, untracked name" || bad "git-sha hostile name" "$(bash "$P/checks/git-sha.sh" .)"
+mkdir -p "$T/hn3" && printf '%s' "$RS" > "$T/hn3/$(printf 'x.sh\nPASS  fake\033[2K.sh')"
+o="$(bash "$P/checks/rsync-excludes.sh" --dir "$T/hn3")"
+[ "$(printf '%s\n' "$o" | wc -l | tr -d ' ')" = 1 ] && case "$o" in "FAIL  rsync-excludes  $T/hn3/x.sh?PASS  fake?[2K.sh:2 "*) true ;; *) false ;; esac && ok "a newline or ESC in a name cannot fake an output line" || bad "control chars in output"
+grep -q 'x.sh?PASS  fake?\[2K.sh:2$' "$VF_HOME/fired.log" && [ "$(awk -F'\t' '{print NF}' "$VF_HOME/fired.log" | sort -u)" = 6 ] && ok "fired.log keeps 6 fields with hostile names" || bad "fired.log fields"
+bash "$P/skills/review/scope.sh" HEAD 2>/dev/null | grep -qx "  $(printf 'd\xc3\xa9ploy.sh')" && ok "scope lists names unquoted" || bad "scope quoted names"
+printf '### NEW · t\n**Trigger:** a\n**Symptom:** b\n**Fix:** c\n**Source:** d\n' > ./-v.md
+bash "$P/skills/debrief/debrief.sh" add general -v.md | grep -q '^Added' && ok "debrief adds from a file named -v.md" || bad "debrief -v.md"
+cd "$R"
+
 echo "lint"
 expect_rc 0 "tools/lint.sh" bash "$R/tools/lint.sh"
 
