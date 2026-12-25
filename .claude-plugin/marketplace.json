@@ -3,21 +3,21 @@
   "owner": { "name": "tmcleod3" },
   "metadata": {
     "description": "The field manual for shipping agent-built software: production failure lessons delivered just before the agent repeats one.",
-    "version": "24.1.1"
+    "version": "24.1.2"
   },
   "plugins": [
     {
       "name": "voidforge",
       "source": "./plugins/voidforge",
       "description": "Field lessons as path-scoped rules, executable deploy checks, a data-loss guard hook, debrief, adversarial review and screenshot UX.",
-      "version": "24.1.1",
+      "version": "24.1.2",
       "category": "development"
     },
     {
       "name": "voidforge-campaign",
       "source": "./plugins/voidforge-campaign",
       "description": "PRD → missions with executable done_when checks; a Stop hook holds the session until vf-mission prints PASS.",
-      "version": "24.1.1",
+      "version": "24.1.2",
       "category": "development"
     }
   ]
