@@ -4,20 +4,25 @@
 # helper scripts' relative paths keep working; drops Claude-only frontmatter keys.
 # Claude-only, not exported: hooks (guard, Stop-hook campaign enforcement), context: fork.
 set -eu
-R="$(cd "$(dirname "$0")/.." && pwd)"; P="$R/plugins/voidforge"; C="$R/plugins/voidforge-campaign"
+R="$(cd -P "$(dirname "$0")/.." && pwd -P)"; P="$R/plugins/voidforge"; C="$R/plugins/voidforge-campaign"
 out="${1:?usage: export-codex.sh OUT_DIR}"; case "$out" in -*) out="./$out" ;; esac   # -x is a name, not an option
 # The exported files tell another agent to run commands with this path inside double quotes, so
 # $ ` " \ or a control character in it would be run as shell code or silently change the path.
 bad_path() { case "$1" in *[\$\`\"\\]*) return 0 ;; esac; [ "$(printf '%s' "$1" | LC_ALL=C tr -d '\001-\037\177')" != "$1" ]; }
-case "$out" in /*) abs="$out" ;; *) abs="$PWD/$out" ;; esac   # check the full path before creating anything
-bad_path "$abs" && { echo "export-codex: the OUT_DIR path may not contain \$ \` \" \\ or control characters (the exported commands would run them); choose another folder" >&2; exit 2; }
+refuse() { echo "export-codex: $1; choose another folder" >&2; exit 2; }
+case "$out" in /*) abs="$out" ;; *) abs="$PWD/$out" ;; esac   # check the path as given before creating anything
+bad_path "$abs" && refuse "the OUT_DIR path may not contain \$ \` \" \\ or control characters (the exported commands would run them)"
+# Resolve once, physically (cd -P), and from here on check and write only that path: a logical cd
+# goes a/link/.. a different way than the file system does, so checks and writes could land apart.
+mkdir -p "$out"; out="$(cd -P "$out" && pwd -P)" || refuse "cannot enter OUT_DIR"
+bad_path "$out" && refuse "the resolved OUT_DIR path $(printf '%s' "$out" | LC_ALL=C tr '\001-\037\177' '?') contains \$ \` \" \\ or control characters"
 # A symlink already in OUT_DIR would make cp and > write outside it (VoidForge ships none).
 for l in "$out/voidforge" "$out/AGENTS.voidforge.md"; do
-  [ -L "$l" ] && { echo "export-codex: $l is a symlink; the export would write outside OUT_DIR. Remove it or choose another folder" >&2; exit 2; }
+  [ -L "$l" ] && refuse "$l is a symlink; the export would write outside OUT_DIR. Remove it"
 done
 [ -d "$out/voidforge" ] && [ -n "$(find "$out/voidforge" -type l -print -quit)" ] &&
-  { echo "export-codex: $out/voidforge contains symlinks; the export would write through them. Remove them or choose another folder" >&2; exit 2; }
-mkdir -p "$out/voidforge/skills"; out="$(cd "$out" && pwd)"
+  refuse "$out/voidforge contains symlinks; the export would write through them. Remove them"
+mkdir -p "$out/voidforge/skills"
 sedrep() { printf '%s' "$1" | sed -e 's/[&|]/\\&/g'; }   # & and | are literal in the sed replacement
 cp -R "$P/rules" "$P/checks" "$P/bin" "$P/lenses" "$out/voidforge/"
 cp "$C/bin/vf-mission" "$out/voidforge/bin/"

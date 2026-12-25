@@ -245,7 +245,7 @@ HOME="$H2" VF_HOME="$H2/.voidforge" CLAUDE_RULES_DIR="$H2/.claude/rules" bash "$
 printf '### NEW - no dot\n- **Trigger:** x\n' > "$T/badl.md"
 expect_rc 2 "debrief add rejects heading without ·" bash "$P/skills/debrief/debrief.sh" add data "$T/badl.md"
 cd "$T"; rm -rf "$T/cx"; bash "$R/tools/export-codex.sh" "$T/cx" >/dev/null 2>&1 && [ -x "$T/cx/voidforge/bin/vf-mission" ] && (cd /; bash "$T/cx/voidforge/skills/lessons/find.sh" rsync | grep -q VF-01) && ok "codex export: helpers find the corpus" || bad "codex export"
-mkdir -p "$T/cxh" && cd "$T/cxh" && CX="$(pwd)"   # normalized: TMPDIR can end in / on macOS
+mkdir -p "$T/cxh" && cd "$T/cxh" && CX="$(pwd -P)"   # physical, as the export writes it (TMPDIR can end in /; /var is /private/var on macOS)
 for nm in '$(touch PWNED)' '`touch PWNED`' 'q"uote' 'back\sl' "$(printf 'n\nl')"; do
   bash "$R/tools/export-codex.sh" "$nm" >/dev/null 2>&1; r=$?
   [ $r = 2 ] && [ ! -e "$nm" ] && [ ! -e PWNED ] && ok "codex export refuses OUT_DIR $(printf %s "$nm" | tr '\n' '?') (would run or change in exported commands)" || bad "codex export accepted $(printf %s "$nm" | tr '\n' '?') (rc=$r)"
@@ -258,6 +258,9 @@ bash "$R/tools/export-codex.sh" 'sp ace' >/dev/null 2>&1 && grep -qF "\`\"$CX/sp
 mkdir -p el o1 o2 o3/voidforge && ln -s ../el o1/voidforge && ln -s ../el/a.md o2/AGENTS.voidforge.md && ln -s ../../el o3/voidforge/rules && echo keep > el/a.md
 r=""; for o in o1 o2 o3; do bash "$R/tools/export-codex.sh" $o >/dev/null 2>&1; r="$r$?"; done
 [ "$r" = 222 ] && [ "$(ls el)" = a.md ] && [ "$(cat el/a.md)" = keep ] && ok "codex export refuses to write through symlinks in OUT_DIR" || bad "codex export symlinks ($r)" "$(ls el)"
+mkdir -p dd/a/target/voidforge/skills dd/b/sub dd/outside && echo keep > dd/outside/s.md && ln -s ../b/sub dd/a/link && ln -s ../../outside/s.md dd/a/target/AGENTS.voidforge.md
+bash "$R/tools/export-codex.sh" dd/a/link/../target >/dev/null 2>&1
+[ "$(cat dd/outside/s.md)" = keep ] && [ -f dd/b/target/AGENTS.voidforge.md ] && ok "codex export checks and writes the same folder for OUT_DIR link/.." || bad "codex export link/.. wrote elsewhere" "$(head -c 40 dd/outside/s.md)"
 cd "$T"
 mkdir -p "$T/uh/home/.claude" "$T/uh/p/.claude/agents" "$T/uh/p/docs/mine"; cp "$R/archive/v23/.claude/agents/batman-qa.md" "$T/uh/p/.claude/agents/"
 printf '{"hooks":{"PreToolUse":[{"matcher":"Agent","hooks":[{"type":"command","command":"bash scripts/surfer-gate/check.sh"}]}]}}' > "$T/uh/p/.claude/settings.json"
