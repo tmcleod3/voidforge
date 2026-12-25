@@ -3,7 +3,11 @@
 # Mirrors the plugin layout under OUT_DIR/voidforge/ (rules, checks, bin, lenses, skills) so the
 # helper scripts' relative paths keep working; drops Claude-only frontmatter keys.
 # Claude-only, not exported: hooks (guard, Stop-hook campaign enforcement), context: fork.
+# Known limit: OUT_DIR is checked, then written. Someone who can change OUT_DIR while the export
+# runs (swap a folder for a symlink in between) can still redirect a write. Export only into a
+# folder that you alone can write to.
 set -eu
+unset CDPATH   # a set CDPATH would send a relative cd elsewhere and print the path into $(...)
 R="$(cd -P "$(dirname "$0")/.." && pwd -P)"; P="$R/plugins/voidforge"; C="$R/plugins/voidforge-campaign"
 out="${1:?usage: export-codex.sh OUT_DIR}"; case "$out" in -*) out="./$out" ;; esac   # -x is a name, not an option
 # The exported files tell another agent to run commands with this path inside double quotes, so

@@ -261,6 +261,8 @@ r=""; for o in o1 o2 o3; do bash "$R/tools/export-codex.sh" $o >/dev/null 2>&1; 
 mkdir -p dd/a/target/voidforge/skills dd/b/sub dd/outside && echo keep > dd/outside/s.md && ln -s ../b/sub dd/a/link && ln -s ../../outside/s.md dd/a/target/AGENTS.voidforge.md
 bash "$R/tools/export-codex.sh" dd/a/link/../target >/dev/null 2>&1
 [ "$(cat dd/outside/s.md)" = keep ] && [ -f dd/b/target/AGENTS.voidforge.md ] && ok "codex export checks and writes the same folder for OUT_DIR link/.." || bad "codex export link/.. wrote elsewhere" "$(head -c 40 dd/outside/s.md)"
+mkdir -p cdp/rel && CDPATH="$CX/cdp" bash "$R/tools/export-codex.sh" rel >/dev/null 2>&1 && [ -f rel/AGENTS.voidforge.md ] && [ ! -e cdp/rel/AGENTS.voidforge.md ] &&
+  ok "codex export ignores CDPATH for a relative OUT_DIR" || bad "codex export follows CDPATH"
 cd "$T"
 mkdir -p "$T/uh/home/.claude" "$T/uh/p/.claude/agents" "$T/uh/p/docs/mine"; cp "$R/archive/v23/.claude/agents/batman-qa.md" "$T/uh/p/.claude/agents/"
 printf '{"hooks":{"PreToolUse":[{"matcher":"Agent","hooks":[{"type":"command","command":"bash scripts/surfer-gate/check.sh"}]}]}}' > "$T/uh/p/.claude/settings.json"
