@@ -51,7 +51,7 @@ These come from real production failures. Apply the fix when the trigger matches
 ### VF-04 · Stale build output deploys old code past green tests
 - **Trigger:** deploy scripts that ship `dist/`, `build/` or `.next/` without building in the same run.
 - **Symptom:** tests pass on source while production runs last week's code.
-- **Fix:** build inside the deploy script. Or refuse if `find src -newer dist/<entry> | head -1` prints anything. Run the tests and `tsc --noEmit` before the build, not just the build.
+- **Fix:** build inside the deploy script. Or refuse if `new="$(find src -newer dist/<entry>)"` fails or `$new` is not empty (piping into `head` would hide a failed `find`). Run the tests and `tsc --noEmit` before the build, not just the build.
 - **Verify:** touch a source file and confirm the script rebuilds or refuses.
 - **Source:** DEVOPS "Build artifact freshness"; FR #298, #299.
 
