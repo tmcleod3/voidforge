@@ -138,6 +138,50 @@ jq -cn '{file_path:"/h/CLAUDE.md",load_reason:"session_start"}' | bash "$P/hooks
 out="$(bash "$P/hooks/cast.sh")"; printf '%s' "$out" | jq -e '.hookSpecificOutput.additionalContext | test("Kenobi")' >/dev/null && ok "cast note on by default" || bad "cast note"
 bash "$P/skills/cast/cast.sh" off >/dev/null; [ -z "$(bash "$P/hooks/cast.sh")" ] && ok "cast off silences note" || bad "cast off"; bash "$P/skills/cast/cast.sh" on >/dev/null
 
+echo "call signs"
+CS="$P/skills/cast/callsign.sh"; HK="$P/hooks/callsign.sh"; export VF_HOME="$T/cs"
+seen() { awk -v v="$2" '/^seen=/{$0="seen=" v} 1' "$1" > "$T/seen.tmp" && mv "$T/seen.tmp" "$1"; }
+ev() { jq -cn --arg e "$1" --arg s "$2" '{hook_event_name:$e,session_id:$s}' | bash "$HK"; }
+[ -z "$(ev SessionStart s1)" ] && [ ! -d "$VF_HOME/callsigns" ] && ok "call signs off by default: hook silent, nothing written" || bad "call signs default"
+bash "$CS" on >/dev/null; export VF_CALLSIGN_RESERVED="Stark,Hari Seldon,Red Hood"   # asked for by name below
+a="$(ev SessionStart s1 | jq -r .systemMessage)"; b="$(ev SessionStart s2 | jq -r .systemMessage)"
+[ -n "${a#Call sign: }" ] && [ "$a" != "$b" ] && ok "two sessions get two names ($a / $b)" || bad "two sessions" "$a / $b"
+[ "$(ev SessionStart s1 | jq -r .systemMessage)" = "$a" ] && ok "resume or compact keeps the session's name" || bad "resume keeps name"
+ns=""; for i in $(seq 3 22); do ns="$ns$(bash "$CS" claim --session "s$i")
+"; done
+[ "$(printf '%s' "$ns" | sort -u | wc -l | tr -d ' ')" = 20 ] && ! printf '%s' "$ns" | grep -qx Stark && ok "20 more claims: all different, reserved Stark never drawn" || bad "uniqueness" "$ns"
+[ "$(bash "$CS" claim stark --session c1)" = Stark ] && ok "Stark can be asked for by name" || bad "claim by name"
+expect_rc 1 "a name in use is refused" bash "$CS" claim Stark --session c2
+[ "$(bash "$CS" claim seldon --session c3)" = "Hari Seldon" ] && ok "a lead answers to its short name" || bad "lead short name"
+expect_rc 2 "a name outside the roster is refused" bash "$CS" claim Gollum2 --session c4
+expect_rc 2 "a bad session id is refused" bash "$CS" claim --session "../x"
+f="$VF_HOME/callsigns/claims/Stark"; seen "$f" $(( $(date +%s) - 90000 ))
+[ "$(bash "$CS" claim Stark --session c2)" = Stark ] && ok "a claim 25 h without a sign of life is free again" || bad "expiry"
+bash "$CS" hold "red hood" >/dev/null; seen "$VF_HOME/callsigns/claims/Red_Hood" 1
+expect_rc 1 "a held name never expires" bash "$CS" claim "Red Hood" --session c5
+n1="${a#Call sign: }"; f="$VF_HOME/callsigns/claims/$(printf '%s' "$n1" | tr ' ' _)"; old=$(( $(date +%s) - 30000 ))
+seen "$f" "$old"; ev UserPromptSubmit s1; [ "$(sed -n 's/^seen=//p' "$f")" -gt "$old" ] && ok "a prompt renews a claim older than 6 h" || bad "renew"
+ev SessionEnd s1; [ ! -e "$f" ] && ! bash "$CS" list | grep -q "	s1	" && ok "session end frees the name" || bad "session end"
+bash "$CS" off >/dev/null; [ -z "$(ev SessionStart s99)" ] && ok "off: hook silent again" || bad "off"
+unset VF_CALLSIGN_RESERVED; printf 'Lead: Stark (x)\n- Gimli: a\n- Legolas: b\n' > "$T/tiny.md"
+r="$(for i in 1 2; do VF_HOME="$T/tiny" VF_CALLSIGN_ROSTER="$T/tiny.md" bash "$CS" claim --session "t$i"; done | sort | tr '\n' ' ')"
+[ "$r" = "Gimli Legolas " ] && ok "random draws skip the reserved Stark" || bad "reserved" "$r"
+VF_HOME="$T/tiny" VF_CALLSIGN_ROSTER="$T/tiny.md" expect_rc 1 "no free name left: refused, not reused" bash "$CS" claim --session t3
+git init -q --bare "$T/reg.git"; git clone -q "$T/reg.git" "$T/seed" 2>/dev/null
+git -C "$T/seed" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init && git -C "$T/seed" push -q origin HEAD 2>/dev/null
+VF_HOME="$T/m1" bash "$CS" on "$T/reg.git" >/dev/null; VF_HOME="$T/m2" bash "$CS" on "$T/reg.git" >/dev/null
+VF_HOME="$T/m1" bash "$CS" claim gimli --session m1a >/dev/null
+VF_HOME="$T/m2" expect_rc 1 "shared register: a second machine cannot take the same name" bash "$CS" claim gimli --session m2a
+VF_HOME="$T/m2" bash "$CS" list >/dev/null; VF_HOME="$T/m1" bash "$CS" claim legolas --session m1b >/dev/null
+VF_HOME="$T/m2" VF_CALLSIGN_TEST_NOSYNC=1 expect_rc 1 "shared register: a race from an old copy loses (push refused, looks again)" bash "$CS" claim legolas --session m2b
+x="$(VF_HOME="$T/m2" bash "$CS" claim --session m2c)"; VF_HOME="$T/m1" bash "$CS" list | grep -q "^$x	m2c	" && ok "shared register: the other machine sees the claim ($x)" || bad "shared visibility" "$x"
+VF_HOME="$T/m3" bash "$CS" on "$T/nowhere.git" >/dev/null; x="$(VF_HOME="$T/m3" bash "$CS" claim --session m3a 2>"$T/m3.err")"
+[ -n "$x" ] && grep -q "not shared" "$T/m3.err" && ok "unreachable register: claims locally and says so" || bad "unreachable register"
+mkdir -p "$T/fakebin"; printf '#!/bin/sh\necho "$@" > "%s/herdr.args"\n' "$T" > "$T/fakebin/herdr"; chmod +x "$T/fakebin/herdr"
+PATH="$T/fakebin:$PATH" bash "$CS" herdr 7 Coulson; [ "$(cat "$T/herdr.args")" = "do space.rename --id 7 --name Coulson" ] && ok "herdr adapter renames the space" || bad "herdr adapter"
+expect_rc 3 "herdr missing: adapter skips" env PATH=/usr/bin:/bin bash "$CS" herdr 7 Coulson
+export VF_HOME="$T/vfhome"
+
 echo "campaign"
 VM="$C/bin/vf-mission"
 mkdir -p "$T/c" && cd "$T/c" && git init -q && git config user.email t@t && git config user.name t
