@@ -245,16 +245,16 @@ HOME="$H2" VF_HOME="$H2/.voidforge" CLAUDE_RULES_DIR="$H2/.claude/rules" bash "$
 printf '### NEW - no dot\n- **Trigger:** x\n' > "$T/badl.md"
 expect_rc 2 "debrief add rejects heading without ·" bash "$P/skills/debrief/debrief.sh" add data "$T/badl.md"
 cd "$T"; rm -rf "$T/cx"; bash "$R/tools/export-codex.sh" "$T/cx" >/dev/null 2>&1 && [ -x "$T/cx/voidforge/bin/vf-mission" ] && (cd /; bash "$T/cx/voidforge/skills/lessons/find.sh" rsync | grep -q VF-01) && ok "codex export: helpers find the corpus" || bad "codex export"
-mkdir -p "$T/cxh" && cd "$T/cxh"
+mkdir -p "$T/cxh" && cd "$T/cxh" && CX="$(pwd)"   # normalized: TMPDIR can end in / on macOS
 for nm in '$(touch PWNED)' '`touch PWNED`' 'q"uote' 'back\sl' "$(printf 'n\nl')"; do
   bash "$R/tools/export-codex.sh" "$nm" >/dev/null 2>&1; r=$?
   [ $r = 2 ] && [ ! -e "$nm" ] && [ ! -e PWNED ] && ok "codex export refuses OUT_DIR $(printf %s "$nm" | tr '\n' '?') (would run or change in exported commands)" || bad "codex export accepted $(printf %s "$nm" | tr '\n' '?') (rc=$r)"
 done
 for nm in 'a&b' 'p|q' '-dash' "it's"; do
-  bash "$R/tools/export-codex.sh" "$nm" >/dev/null 2>&1 && grep -qF "bash \"$T/cxh/$nm/voidforge/skills/debrief/debrief.sh\" fired" "$T/cxh/$nm/voidforge/skills/debrief/SKILL.md" &&
+  bash "$R/tools/export-codex.sh" "$nm" >/dev/null 2>&1 && grep -qF "bash \"$CX/$nm/voidforge/skills/debrief/debrief.sh\" fired" "$CX/$nm/voidforge/skills/debrief/SKILL.md" &&
     ok "codex export writes correct paths for OUT_DIR $nm" || bad "codex export path for $nm"
 done
-bash "$R/tools/export-codex.sh" 'sp ace' >/dev/null 2>&1 && grep -qF "\`\"$T/cxh/sp ace/voidforge/bin/vf-check\" static .\`" "$T/cxh/sp ace/AGENTS.voidforge.md" && ok "codex AGENTS fragment quotes the path" || bad "codex AGENTS path unquoted"
+bash "$R/tools/export-codex.sh" 'sp ace' >/dev/null 2>&1 && grep -qF "\`\"$CX/sp ace/voidforge/bin/vf-check\" static .\`" "$CX/sp ace/AGENTS.voidforge.md" && ok "codex AGENTS fragment quotes the path" || bad "codex AGENTS path unquoted"
 mkdir -p el o1 o2 o3/voidforge && ln -s ../el o1/voidforge && ln -s ../el/a.md o2/AGENTS.voidforge.md && ln -s ../../el o3/voidforge/rules && echo keep > el/a.md
 r=""; for o in o1 o2 o3; do bash "$R/tools/export-codex.sh" $o >/dev/null 2>&1; r="$r$?"; done
 [ "$r" = 222 ] && [ "$(ls el)" = a.md ] && [ "$(cat el/a.md)" = keep ] && ok "codex export refuses to write through symlinks in OUT_DIR" || bad "codex export symlinks ($r)" "$(ls el)"
