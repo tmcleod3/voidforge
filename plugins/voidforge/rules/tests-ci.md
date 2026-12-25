@@ -16,10 +16,10 @@ paths:
 
 ### VF-38 · A gate you haven't seen fail is not a gate
 - **Trigger:** adding a test, assertion, CI gate, probe or monitor that is meant to catch a class of failure.
-- **Symptom:** a vacuous check: `expect(x).toBe(x)`, an unreachable `else`, a guard the test never exercises. It reads as covered and protects nothing. In one session this recurred four times.
-- **Fix:** plant the failure. Invert the condition, revert the guarded code, or remove the policy. Watch the gate go red, then restore.
+- **Symptom:** a vacuous check: `expect(x).toBe(x)`, an unreachable `else`, a guard the test never exercises. It reads as covered and protects nothing. In one session this recurred four times. Three look-alikes: the "fails without the fix" run never started (a typo, or an unquoted `$VAR` that zsh does not split); a stub never produces the field that reaches the bug; a scan such as `[ -n "$(find … 2>/dev/null)" ]` fails, prints nothing and reads as "nothing found".
+- **Fix:** plant the failure. Invert the condition, revert the guarded code, or remove the policy. Watch the gate go red, then restore. Count a red run only if its output names the failing test. If the fix covers several places, break them one at a time and give each its own test: one test that plants the fault everywhere stays green when half the fix is gone. In a scan, check the exit code before you read the output, and stop when the scan itself failed.
 - **Verify:** write down the planted change and the red output in the commit or PR.
-- **Source:** FR #352; Batman "planted-bug check".
+- **Source:** FR #352; Batman "planted-bug check"; field reports, December 2026.
 
 ### VF-39 · Test the real producer, not a hand-built copy of its output
 - **Trigger:** a new error kind, event, flag or marker with a consumer that reacts to it.
