@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ---
 
+## [Unreleased]
+
+### Field notes merged into existing lessons and lenses
+
+- **Changed**: VF-38 names three look-alikes of a gate that never failed (the red run never started, the stub never reaches the bug, a failed scan reads as "nothing found") and asks to break a fix with several parts one part at a time.
+- **Changed**: review lenses ask more. Runtime: does a health check really query the database, does the alarm survive the fault it reports, and has the way back been tested with the old version on the new schema. UI states: double submit on a slow line, values shown once, "all is well" lines, loaders' error paths. Data: confirm-then-write.
+- **Fixed**: the example in VF-04 piped `find` into `head`, which hid a failed `find`; it now stops on that.
+- The corpus stays at its cap of 60 lessons; no hook, check or always-on text changed.
+
 ## [24.1.3] - 2026-12-24
 
 ### Codex export survives hostile output folders
