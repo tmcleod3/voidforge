@@ -380,6 +380,11 @@ printf '%s\n' "$GR" > b.js && git add b.js && git commit -qm b && chmod 000 b.js
 if [ -r b.js ]; then ok "unreadable tracked file (skipped: running as root)"
 else expect_rc 1 "git-sha fails when git grep cannot read a tracked file" bash "$P/checks/git-sha.sh" .; fi
 chmod 600 b.js
+rm b.js && git rm -q --cached b.js && git commit -qm rm && printf 'x\n' > ok.js && git add ok.js && git commit -qm ok
+mkdir -p "$T/xdg/git" && chmod 000 "$T/xdg/git"
+if [ -r "$T/xdg/git" ]; then ok "git warning (skipped: running as root)"
+else XDG_CONFIG_HOME="$T/xdg" expect_rc 0 "git-sha passes a clean project despite a harmless git warning" bash "$P/checks/git-sha.sh" .; fi
+chmod 700 "$T/xdg/git"
 mkdir -p "$T/gi" && cd "$T/gi" && git init -q && git config user.email t@t && git config user.name t
 printf '%s\n' "$GR" > a.js && printf '%s' "$RS" > deploy.sh && git add a.js deploy.sh && git commit -qm a && printf 'a.js\ndeploy.sh\n' > .gitignore
 bash "$P/checks/git-sha.sh" . >/dev/null; r1=$?; bash "$P/checks/rsync-excludes.sh" --dir . >/dev/null; r2=$?
