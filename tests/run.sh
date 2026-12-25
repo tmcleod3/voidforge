@@ -348,6 +348,33 @@ grep -q 'x.sh?PASS  fake?\[2K.sh:2$' "$VF_HOME/fired.log" && [ "$(awk -F'\t' '{p
 bash "$P/skills/review/scope.sh" HEAD 2>/dev/null | grep -qx "  $(printf 'd\xc3\xa9ploy.sh')" && ok "scope lists names unquoted" || bad "scope quoted names"
 printf '### NEW · t\n**Trigger:** a\n**Symptom:** b\n**Fix:** c\n**Source:** d\n' > ./-v.md
 bash "$P/skills/debrief/debrief.sh" add general -v.md | grep -q '^Added' && ok "debrief adds from a file named -v.md" || bad "debrief -v.md"
+printf 'x\n' > "$(printf 'n\nl\033[2K.ts')"
+o="$(bash "$P/skills/review/scope.sh" HEAD 2>/dev/null)"
+printf '%s\n' "$o" | grep -qx '  n?l?\[2K.ts' && ! printf '%s' "$o" | grep -q "$(printf '\033')" && ok "scope keeps a newline name as one entry, no raw ESC" || bad "scope newline/ESC name" "$o"
+SA="$(printf '\xf0\x9f\x98\x80.sh')"; SB="$(printf '\xf0\x9f\x98\x81.sh')"
+mkdir -p "$T/em" && git -C "$T/em" init -q && printf 'echo hi\n' > "$T/em/$SA" && printf '%s' "$RS" > "$T/em/$SB"
+LC_ALL=en_US.UTF-8 expect_rc 1 "two emoji names are not merged by sort (risky one scanned)" bash "$P/checks/rsync-excludes.sh" --dir "$T/em"
+printf '\teval "export $(cat .env)"\n' > Makefile
+bash "$P/checks/env-eval.sh" Makefile | grep -q "$(printf ':1 shell-expands .env values: \teval')" && ok "env-eval shows the matched line as written (tab kept)" || bad "env-eval line text mangled" "$(bash "$P/checks/env-eval.sh" Makefile | cat -v)"
+rm Makefile
+GR='fs.readFileSync(".git/refs/heads/main")'
+mkdir -p "$T/dd/-proj" && printf '%s\n' "$GR" > "$T/dd/-proj/x.js"
+expect_rc 1 "git-sha scans --dir -proj (not an option)" bash -c 'cd "$1" && bash "$2" --dir -proj' _ "$T/dd" "$P/checks/git-sha.sh"
+mkdir -p "$T/sr" && cd "$T/sr" && git init -q && git config user.email t@t && git config user.name t && git config submodule.recurse true
+printf '%s\n' "$GR" > t.js && git add t.js && git commit -qm t
+expect_rc 1 "git-sha with submodule.recurse=true still scans tracked files" bash "$P/checks/git-sha.sh" .
+git rm -q --cached t.js && git commit -qm untrack
+expect_rc 1 "git-sha with submodule.recurse=true still scans untracked files" bash "$P/checks/git-sha.sh" .
+mkdir -p "$T/ff" && mkfifo "$T/ff/pipe.js" && printf '%s\n' "$GR" > "$T/ff/x.js"
+bash "$P/checks/git-sha.sh" "$T/ff" > "$T/ff.out" 2>&1 & wp=$!; i=0
+while kill -0 $wp 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+if kill -0 $wp 2>/dev/null; then kill $wp; wait $wp 2>/dev/null; bad "git-sha hangs on a named pipe outside git"
+else wait $wp; [ $? -eq 1 ] && ok "git-sha skips a named pipe outside git (no hang)" || bad "git-sha fifo rc" "$(cat "$T/ff.out")"; fi
+mkdir -p "$T/ur" && printf '%s' "$RS" > "$T/ur/deploy.sh" && cp "$T/ur/deploy.sh" "$T/ur/load.sh" && chmod 000 "$T/ur/deploy.sh" "$T/ur/load.sh"
+if [ -r "$T/ur/deploy.sh" ]; then ok "unreadable script (skipped: running as root)"
+else bash "$P/checks/rsync-excludes.sh" "$T/ur/deploy.sh" >/dev/null; r1=$?; bash "$P/checks/env-eval.sh" "$T/ur/load.sh" >/dev/null; r2=$?
+  [ $r1 = 1 ] && [ $r2 = 1 ] && ok "an unreadable script fails rsync-excludes and env-eval, not PASS" || bad "unreadable script ($r1 $r2)"; fi
+chmod 600 "$T/ur/deploy.sh" "$T/ur/load.sh"
 cd "$R"
 
 echo "lint"

@@ -12,16 +12,18 @@ vf_fired() {
     >> "$VF_HOME/fired.log" 2>/dev/null || true
 }
 vf_pass() { printf 'PASS  %-15s %s\n' "$1" "$2"; }
-vf_fail() { printf 'FAIL  %-15s %s\n' "$1" "$(vf_clean "$2")"; }
+vf_fail() { printf 'FAIL  %-15s %s\n' "$1" "$2"; }   # callers pass file names through vf_clean
 vf_skip() { printf 'SKIP  %-15s %s\n' "$1" "$2"; }
 
 # vf_scripts <dir> — candidate shell/deploy files tracked in a project (or found, if not git).
 # NUL-separated, so every file name arrives intact: git's "quoted\303\251" form, a newline, a | or &.
+# Sorted with LC_ALL=C: a locale can collate two different names (two emoji) as one and drop it.
 vf_scripts() {
   local d="$1" f
+  case "$d" in -*) d="./$d" ;; esac   # a dir named -x is not an option to find
   if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     git -C "$d" ls-files -z --cached --others --exclude-standard -- '*.sh' '*.bash' 'Makefile' '*/Makefile' '*.yml' '*.yaml' 'Procfile' '*deploy*' \
-      | sort -zu | while IFS= read -r -d '' f; do printf '%s/%s\0' "$d" "$f"; done
+      | LC_ALL=C sort -zu | while IFS= read -r -d '' f; do printf '%s/%s\0' "$d" "$f"; done
   else
     find "$d" \( -name node_modules -o -name .git \) -prune -o -type f \
       \( -name '*.sh' -o -name '*.bash' -o -name Makefile -o -name '*.yml' -o -name '*.yaml' -o -name '*deploy*' \) -print0

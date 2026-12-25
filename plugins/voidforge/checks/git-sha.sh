@@ -4,25 +4,40 @@
 . "$(dirname "$0")/lib.sh"
 [ "${1:-}" = "--dir" ] && shift
 d="${1:-.}"; [ "$d" = / ] || d="${d%/}"
+case "$d" in -*) d="./$d" ;; esac   # a dir named -x is not an option
 [ -d "$d" ] || { vf_skip git-sha "no dir $d"; exit 2; }
-list() { # NUL-separated paths relative to $d, so quoted, non-ASCII and newline names arrive intact
-  if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    git -C "$d" grep -lz --untracked -E "refs/heads/|\.git/HEAD" -- ':!*.md' ':!*.lock' ':!*lock.json' ':!*.yml' ':!*.yaml' ':!.github/' 2>/dev/null
-  else
-    grep -rlE --null "refs/heads/|\.git/HEAD" "$d" --exclude-dir=node_modules --exclude-dir=.git --exclude='*.md' --exclude='*.yml' --exclude='*.yaml' --exclude-dir=.github 2>/dev/null |
-      while IFS= read -r -d '' f; do printf '%s\0' "${f#"$d"/}"; done
-  fi
-}
+export LC_ALL=C   # bytes: no locale rejects a line or a name
+pat='refs/heads/|\.git/HEAD'
+w="$(mktemp -d "${TMPDIR:-/tmp}/vf-gitsha.XXXXXX")" || { vf_fail git-sha "no temp dir; nothing scanned"; exit 1; }
+trap 'rm -rf "$w"' EXIT
 bad=0
+# Candidates, NUL-separated and relative to $d. A git or grep that fails never ends in PASS.
+if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  ex=(':!*.md' ':!*.lock' ':!*lock.json' ':!*.yml' ':!*.yaml' ':!.github/')
+  # submodule.recurse=true would make git grep refuse its options; the error used to be hidden.
+  git -C "$d" -c submodule.recurse=false grep -lz -E "$pat" -- "${ex[@]}" > "$w/l" 2> "$w/e"; rc=$?
+  [ $rc -le 1 ] || { vf_fail git-sha "git grep failed (exit $rc); nothing scanned: $(head -1 "$w/e")"; exit 1; }
+  git -C "$d" ls-files -z --others --exclude-standard -- "${ex[@]}" > "$w/u" 2> "$w/e" ||
+    { vf_fail git-sha "git ls-files failed; untracked files not scanned: $(head -1 "$w/e")"; exit 1; }
+  while IFS= read -r -d '' u; do   # untracked: regular files only (a FIFO would block)
+    [ -f "$d/$u" ] || continue
+    { [ ! -r "$d/$u" ] || grep -qE -- "$pat" "$d/$u"; } && printf '%s\0' "$u"
+  done < "$w/u" >> "$w/l"
+else
+  grep -rlE --null -D skip --exclude-dir=node_modules --exclude-dir=.git --exclude='*.md' --exclude='*.yml' \
+    --exclude='*.yaml' --exclude-dir=.github -e "$pat" -- "$d" > "$w/g" 2> "$w/e"; rc=$?
+  [ $rc -le 1 ] || { vf_fail git-sha "some files under $(vf_clean "$d") could not be read: $(head -1 "$w/e")"; bad=1; }
+  while IFS= read -r -d '' f; do printf '%s\0' "${f#"$d"/}"; done < "$w/g" > "$w/l"
+fi
 while IFS= read -r -d '' rel; do
   [ -n "$rel" ] || continue
-  f="$d/$rel"
-  [ -r "$f" ] || { vf_fail git-sha "$rel listed but unreadable"; bad=1; continue; }
+  f="$d/$rel"; rn="$(vf_clean "$rel")"
+  [ -f "$f" ] && [ -r "$f" ] || { vf_fail git-sha "$rn listed but unreadable"; bad=1; continue; }
   # Only flag files that *read* ref files (fs read / cat / open), and lack a packed-refs or rev-parse path.
-  grep -Eq "readFile|readFileSync|open\(|cat[[:space:]]|read_text|File\.read|fs\.|ioutil|os\.ReadFile" "$f" 2>/dev/null || continue
-  grep -Eq "packed-refs|rev-parse" "$f" 2>/dev/null && continue
-  vf_fail git-sha "$rel reads git ref files without a packed-refs/rev-parse fallback"
+  grep -Eq -- "readFile|readFileSync|open\(|cat[[:space:]]|read_text|File\.read|fs\.|ioutil|os\.ReadFile" "$f" 2>/dev/null || continue
+  grep -Eq -- "packed-refs|rev-parse" "$f" 2>/dev/null && continue
+  vf_fail git-sha "$rn reads git ref files without a packed-refs/rev-parse fallback"
   vf_fired VF-10 git-sha "$rel"; bad=1
-done < <(list)
+done < "$w/l"
 [ $bad -eq 0 ] && vf_pass git-sha "no fragile git ref reads"
 exit $bad
