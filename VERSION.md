@@ -1,6 +1,6 @@
 # Version
 
-**Current:** 24.1.1
+**Current:** 24.1.2
 
 ## Versioning Scheme
 
@@ -14,6 +14,7 @@ This project uses [Semantic Versioning](https://semver.org/):
 
 | Version | Date | Summary |
 |---------|------|---------|
+| 24.1.2 | 2026-12-24 | Checks survive hostile file names: no silently skipped script, no wrong PASS, no hang |
 | 24.1.1 | 2026-12-23 | Guard fixes: any word after the pkill pattern, commands in parentheses, `fuser … -k`, `rm -f -r`, rm path check per command, wrappers (env, command, nohup) |
 | 24.1.0 | 2026-12-23 | Ten new field lessons (60 total), two lessons extended, VF-22 pkill fix in lesson and guard, guard asks on `docker image/system prune -a` |
 | 24.0.1 | 2026-12-23 | Guard and install fixes: VF-01 judges each rsync on its own; uninstall, unhook, VF-16 and npm wording |

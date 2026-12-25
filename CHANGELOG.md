@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ---
 
+## [24.1.2] - 2026-12-24
+
+### Checks survive hostile file names
+
+- **Fixed**: in a git project, `vf-check static`, `rsync-excludes --dir` and `env-eval --dir` silently skipped deploy scripts whose names git prints quoted (non-ASCII or look-alike Unicode, a quote, a backslash, a newline) and still printed PASS. File names are now passed NUL-separated and sorted byte-wise, so no name is quoted, split or merged with another (two different emoji names no longer collapse into one).
+- **Fixed**: a file named `x=y.sh` or `-v.sh`, and a folder named `-proj` or containing `|` or `&`, are read as names, not as options or assignments (`rsync-excludes`, `env-eval`, `git-sha`, `debrief add`).
+- **Fixed**: `git-sha` also scans untracked files; it still scans with `submodule.recurse=true`; it fails, rather than passes, when git cannot read a tracked file (git's harmless warnings do not count); and it skips named pipes outside git instead of hanging.
+- **Fixed**: an unreadable script fails `rsync-excludes` and `env-eval` instead of passing.
+- **Fixed**: control characters in a file name show as `?` in FAIL lines, `fired.log` and the review scope, so a name cannot fake an output line, send terminal escapes or add a log field. The matched line itself is shown as written. The review scope lists names unquoted, one entry per name.
+- **Tests**: one row per fault; each fails on the code before its fix.
+
 ## [24.1.1] - 2026-12-23
 
 ### Guard fixes from an outside review
