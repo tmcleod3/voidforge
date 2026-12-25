@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ---
 
+## [24.1.3] - 2026-12-24
+
+### Codex export survives hostile output folders
+
+- **Fixed**: `tools/export-codex.sh` refuses, before creating anything, an output folder whose path contains `$`, `` ` ``, `"`, `\` or a control character. Such a path ended up inside the exported commands, where the agent reading them would run it or get a broken path.
+- **Fixed**: output folders named with `&`, `|` or a leading `-` export with correct paths instead of stopping with an error; the AGENTS fragment quotes its paths.
+- **Fixed**: the export no longer writes outside the output folder. It refuses a symlink or a hard-linked file left there by an earlier export, resolves the folder once (so `link/..` cannot point the checks and the writes at different places), ignores `CDPATH`, and keeps a folder name that ends in a newline intact instead of writing to the neighbouring folder.
+- **Known limit**: the folder is checked, then written. Export only into a folder that you alone can write to.
+- **Tests**: one row per fault; each fails on the script before its fix.
+
 ## [24.1.2] - 2026-12-24
 
 ### Checks survive hostile file names
