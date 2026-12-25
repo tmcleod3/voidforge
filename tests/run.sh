@@ -263,6 +263,12 @@ bash "$R/tools/export-codex.sh" dd/a/link/../target >/dev/null 2>&1
 [ "$(cat dd/outside/s.md)" = keep ] && [ -f dd/b/target/AGENTS.voidforge.md ] && ok "codex export checks and writes the same folder for OUT_DIR link/.." || bad "codex export link/.. wrote elsewhere" "$(head -c 40 dd/outside/s.md)"
 mkdir -p cdp/rel && CDPATH="$CX/cdp" bash "$R/tools/export-codex.sh" rel >/dev/null 2>&1 && [ -f rel/AGENTS.voidforge.md ] && [ ! -e cdp/rel/AGENTS.voidforge.md ] &&
   ok "codex export ignores CDPATH for a relative OUT_DIR" || bad "codex export follows CDPATH"
+mkdir -p hl/voidforge/rules && echo keep > el/h1 && echo keep > el/h2 && ln el/h1 hl/AGENTS.voidforge.md && ln el/h2 hl/voidforge/rules/data.md
+bash "$R/tools/export-codex.sh" hl >/dev/null 2>&1; r=$?
+[ $r = 2 ] && [ "$(cat el/h1)$(cat el/h2)" = keepkeep ] && ok "codex export refuses to overwrite hard-linked files" || bad "codex export hard links (rc=$r)"
+mkdir -p "tg"$'\n' tg && ln -s "tg"$'\n' via
+bash "$R/tools/export-codex.sh" via >/dev/null 2>&1; r=$?
+[ $r = 2 ] && [ ! -e tg/AGENTS.voidforge.md ] && ok "codex export refuses a folder that resolves to a name ending in a newline" || bad "codex export trailing newline (rc=$r)"
 cd "$T"
 mkdir -p "$T/uh/home/.claude" "$T/uh/p/.claude/agents" "$T/uh/p/docs/mine"; cp "$R/archive/v23/.claude/agents/batman-qa.md" "$T/uh/p/.claude/agents/"
 printf '{"hooks":{"PreToolUse":[{"matcher":"Agent","hooks":[{"type":"command","command":"bash scripts/surfer-gate/check.sh"}]}]}}' > "$T/uh/p/.claude/settings.json"

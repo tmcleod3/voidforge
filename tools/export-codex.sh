@@ -18,7 +18,8 @@ case "$out" in /*) abs="$out" ;; *) abs="$PWD/$out" ;; esac   # check the path a
 bad_path "$abs" && refuse "the OUT_DIR path may not contain \$ \` \" \\ or control characters (the exported commands would run them)"
 # Resolve once, physically (cd -P), and from here on check and write only that path: a logical cd
 # goes a/link/.. a different way than the file system does, so checks and writes could land apart.
-mkdir -p "$out"; out="$(cd -P "$out" && pwd -P)" || refuse "cannot enter OUT_DIR"
+# The trailing x keeps $(...) from dropping a newline at the end of the resolved name.
+mkdir -p "$out"; out="$(cd -P "$out" && pwd -P && echo x)" || refuse "cannot enter OUT_DIR"; out="${out%?x}"
 bad_path "$out" && refuse "the resolved OUT_DIR path $(printf '%s' "$out" | LC_ALL=C tr '\001-\037\177' '?') contains \$ \` \" \\ or control characters"
 # A symlink already in OUT_DIR would make cp and > write outside it (VoidForge ships none).
 for l in "$out/voidforge" "$out/AGENTS.voidforge.md"; do
@@ -26,6 +27,9 @@ for l in "$out/voidforge" "$out/AGENTS.voidforge.md"; do
 done
 [ -d "$out/voidforge" ] && [ -n "$(find "$out/voidforge" -type l -print -quit)" ] &&
   refuse "$out/voidforge contains symlinks; the export would write through them. Remove them"
+# A file with a second hard link elsewhere would be overwritten in place, outside OUT_DIR too.
+[ -n "$(find "$out/voidforge" "$out/AGENTS.voidforge.md" -type f -links +1 -print -quit 2>/dev/null)" ] &&
+  refuse "a file in OUT_DIR from an earlier export has another hard link; the export would overwrite it there too. Remove the old export"
 mkdir -p "$out/voidforge/skills"
 sedrep() { printf '%s' "$1" | sed -e 's/[&|]/\\&/g'; }   # & and | are literal in the sed replacement
 cp -R "$P/rules" "$P/checks" "$P/bin" "$P/lenses" "$out/voidforge/"
