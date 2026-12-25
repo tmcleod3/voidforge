@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Session call signs (opt-in)
+
+- **Added**: `cast` can give every session one character from the roster for its whole life, unique across machines when the register is a shared git repo. Freed at session end or after 24 hours without a sign of life. Optional Herdr space rename. Off by default; nothing changes until `callsign.sh on`.
+- **Tests**: two sessions and twenty more claims never share a name, reserved names are never drawn, a race between two machines from an old copy loses, expiry, held names, renewal, release at session end, an unreachable register, the Herdr adapter.
+
 ### Field notes merged into existing lessons and lenses
 
 - **Changed**: VF-38 names three look-alikes of a gate that never failed (the red run never started, the stub never reaches the bug, a failed scan reads as "nothing found") and asks to break a fix with several parts one part at a time.

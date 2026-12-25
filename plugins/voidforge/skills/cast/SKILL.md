@@ -34,3 +34,12 @@ VoidForge's own review lenses use fixed names:
 - claims: Troi
 
 Refuters are adversaries: Deathstroke, Feyd-Rautha, Loki, Maul and Red Hood, in that order. The skill voices are Bashir (debrief), Kusanagi (preflight), Thanos (review), Galadriel (ux), Sisko (campaign) and Batman (planted bugs).
+
+**Session call signs** (opt-in, off by default). Each session claims one free character for its whole life, so no name is in use twice at once:
+
+- `bash "${CLAUDE_SKILL_DIR}/callsign.sh" on` keeps the register on this machine (`~/.voidforge/callsigns/`). `on <git-url>` shares it through a git repo of your own, so names are unique across machines: the first push wins, and a refused push means someone was first, so the script picks again. `off` stops new claims.
+- At session start the hook claims a name and tells the agent; type `/rename <name>` to set the session title. Resume and compact keep the name.
+- A name is freed when the session ends, or after 24 hours without a sign of life (`VF_CALLSIGN_TTL`); a prompt renews it at most every 6 hours.
+- `claim NAME --session ID` asks for a given name, `hold NAME` keeps one for a long-lived job, `free NAME` releases one, `list` shows who holds what. Stark is never drawn at random (`VF_CALLSIGN_RESERVED`).
+- Herdr, optional: `callsign.sh herdr SPACE-ID NAME` renames that space; set `VF_HERDR_SPACE_ID` to do it at session start. Giving a running session a space of its own is Herdr's job, not this script's.
+- A register file holds the name, session id, short host name and times. Keep a shared register private.
