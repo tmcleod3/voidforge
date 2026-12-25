@@ -325,6 +325,75 @@ C15	-	rsync -a --delete --delete-excluded --filter='P uploads/' build/ fixture.i
 CASES
 [ "$(decision "$G" "$(printf 'rsync -a \\\n  --delete ./ h:/app')")" = ask ] && ok "rsync: continued line still judged" || bad "rsync continuation"
 
+echo "hostile file names"
+RS=$'#!/bin/sh\nrsync -a --delete ./ fixture.invalid:/srv/app/\n'
+mkdir -p "$T/hn" && cd "$T/hn" && git init -q && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m 0
+printf '%s' "$RS" > "$(printf 'd\xc3\xa9ploy.sh')"; printf '%s' "$RS" > "$(printf 'd\xd0\xb5ploy.sh')"; printf '%s' "$RS" > '"q.sh'; printf '%s' "$RS" > "$(printf 'a\nb.sh')"
+n="$(bash "$P/checks/rsync-excludes.sh" --dir . | grep -c '^FAIL')"
+[ "$n" = 4 ] && ok "rsync-excludes scans non-ASCII, look-alike, quoted and newline names in git" || bad "git-quoted names skipped ($n/4)"
+mkdir -p "$T/hn2" && printf '%s' "$RS" > "$T/hn2/$(printf 'a\nb.sh')"
+expect_rc 1 "rsync-excludes scans a newline name outside git" bash "$P/checks/rsync-excludes.sh" --dir "$T/hn2"
+mkdir -p "$T/p|q&r" && printf '%s' "$RS" > "$T/p|q&r/a.sh" && git -C "$T/p|q&r" init -q
+expect_rc 1 "rsync-excludes scans a dir named with | and &" bash "$P/checks/rsync-excludes.sh" --dir "$T/p|q&r"
+printf '%s' "$RS" > x=y.sh
+expect_rc 1 "rsync-excludes reads a file named x=y.sh (not an awk assignment)" bash "$P/checks/rsync-excludes.sh" x=y.sh </dev/null
+printf 'eval "export $(cat .env)"\n' > ./-v.sh
+expect_rc 1 "env-eval reads a file named -v.sh (not a grep option)" bash "$P/checks/env-eval.sh" -v.sh
+printf 'fs.readFileSync(".git/refs/heads/main")\n' > "$(printf 'r\xc3\xa9f.js')"
+bash "$P/checks/git-sha.sh" . | grep -q "f.js reads git ref files" && ok "git-sha reads a non-ASCII, untracked name" || bad "git-sha hostile name" "$(bash "$P/checks/git-sha.sh" .)"
+mkdir -p "$T/hn3" && printf '%s' "$RS" > "$T/hn3/$(printf 'x.sh\nPASS  fake\033[2K.sh')"
+o="$(bash "$P/checks/rsync-excludes.sh" --dir "$T/hn3")"
+[ "$(printf '%s\n' "$o" | wc -l | tr -d ' ')" = 1 ] && case "$o" in "FAIL  rsync-excludes  $T/hn3/x.sh?PASS  fake?[2K.sh:2 "*) true ;; *) false ;; esac && ok "a newline or ESC in a name cannot fake an output line" || bad "control chars in output"
+grep -q 'x.sh?PASS  fake?\[2K.sh:2$' "$VF_HOME/fired.log" && [ "$(awk -F'\t' '{print NF}' "$VF_HOME/fired.log" | sort -u)" = 6 ] && ok "fired.log keeps 6 fields with hostile names" || bad "fired.log fields"
+bash "$P/skills/review/scope.sh" HEAD 2>/dev/null | grep -qx "  $(printf 'd\xc3\xa9ploy.sh')" && ok "scope lists names unquoted" || bad "scope quoted names"
+printf '### NEW · t\n**Trigger:** a\n**Symptom:** b\n**Fix:** c\n**Source:** d\n' > ./-v.md
+bash "$P/skills/debrief/debrief.sh" add general -v.md | grep -q '^Added' && ok "debrief adds from a file named -v.md" || bad "debrief -v.md"
+printf 'x\n' > "$(printf 'n\nl\033[2K.ts')"
+o="$(bash "$P/skills/review/scope.sh" HEAD 2>/dev/null)"
+printf '%s\n' "$o" | grep -qx '  n?l?\[2K.ts' && ! printf '%s' "$o" | grep -q "$(printf '\033')" && ok "scope keeps a newline name as one entry, no raw ESC" || bad "scope newline/ESC name" "$o"
+SA="$(printf '\xf0\x9f\x98\x80.sh')"; SB="$(printf '\xf0\x9f\x98\x81.sh')"
+mkdir -p "$T/em" && git -C "$T/em" init -q && printf 'echo hi\n' > "$T/em/$SA" && printf '%s' "$RS" > "$T/em/$SB"
+LC_ALL=en_US.UTF-8 expect_rc 1 "two emoji names are not merged by sort (risky one scanned)" bash "$P/checks/rsync-excludes.sh" --dir "$T/em"
+printf '\teval "export $(cat .env)"\n' > Makefile
+bash "$P/checks/env-eval.sh" Makefile | grep -q "$(printf ':1 shell-expands .env values: \teval')" && ok "env-eval shows the matched line as written (tab kept)" || bad "env-eval line text mangled" "$(bash "$P/checks/env-eval.sh" Makefile | cat -v)"
+rm Makefile
+GR='fs.readFileSync(".git/refs/heads/main")'
+mkdir -p "$T/dd/-proj" && printf '%s\n' "$GR" > "$T/dd/-proj/x.js"
+expect_rc 1 "git-sha scans --dir -proj (not an option)" bash -c 'cd "$1" && bash "$2" --dir -proj' _ "$T/dd" "$P/checks/git-sha.sh"
+mkdir -p "$T/sr" && cd "$T/sr" && git init -q && git config user.email t@t && git config user.name t && git config submodule.recurse true
+printf '%s\n' "$GR" > t.js && git add t.js && git commit -qm t
+expect_rc 1 "git-sha with submodule.recurse=true still scans tracked files" bash "$P/checks/git-sha.sh" .
+git rm -q --cached t.js && git commit -qm untrack
+expect_rc 1 "git-sha with submodule.recurse=true still scans untracked files" bash "$P/checks/git-sha.sh" .
+mkdir -p "$T/ff" && mkfifo "$T/ff/pipe.js" && printf '%s\n' "$GR" > "$T/ff/x.js"
+bash "$P/checks/git-sha.sh" "$T/ff" > "$T/ff.out" 2>&1 & wp=$!; i=0
+while kill -0 $wp 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+if kill -0 $wp 2>/dev/null; then kill $wp; wait $wp 2>/dev/null; bad "git-sha hangs on a named pipe outside git"
+else wait $wp; [ $? -eq 1 ] && ok "git-sha skips a named pipe outside git (no hang)" || bad "git-sha fifo rc" "$(cat "$T/ff.out")"; fi
+mkdir -p "$T/ur" && printf '%s' "$RS" > "$T/ur/deploy.sh" && cp "$T/ur/deploy.sh" "$T/ur/load.sh" && chmod 000 "$T/ur/deploy.sh" "$T/ur/load.sh"
+if [ -r "$T/ur/deploy.sh" ]; then ok "unreadable script (skipped: running as root)"
+else bash "$P/checks/rsync-excludes.sh" "$T/ur/deploy.sh" >/dev/null; r1=$?; bash "$P/checks/env-eval.sh" "$T/ur/load.sh" >/dev/null; r2=$?
+  [ $r1 = 1 ] && [ $r2 = 1 ] && ok "an unreadable script fails rsync-excludes and env-eval, not PASS" || bad "unreadable script ($r1 $r2)"; fi
+chmod 600 "$T/ur/deploy.sh" "$T/ur/load.sh"
+mkdir -p "$T/gu" && cd "$T/gu" && git init -q && git config user.email t@t && git config user.name t
+printf '%s\n' "$GR" > b.js && git add b.js && git commit -qm b && chmod 000 b.js
+if [ -r b.js ]; then ok "unreadable tracked file (skipped: running as root)"
+else expect_rc 1 "git-sha fails when git grep cannot read a tracked file" bash "$P/checks/git-sha.sh" .; fi
+chmod 600 b.js
+rm b.js && git rm -q --cached b.js && git commit -qm rm && printf 'x\n' > ok.js && git add ok.js && git commit -qm ok
+mkdir -p "$T/xdg/git" && chmod 000 "$T/xdg/git"
+if [ -r "$T/xdg/git" ]; then ok "git warning (skipped: running as root)"
+else XDG_CONFIG_HOME="$T/xdg" expect_rc 0 "git-sha passes a clean project despite a harmless git warning" bash "$P/checks/git-sha.sh" .; fi
+chmod 700 "$T/xdg/git"
+mkdir -p "$T/gi" && cd "$T/gi" && git init -q && git config user.email t@t && git config user.name t
+printf '%s\n' "$GR" > a.js && printf '%s' "$RS" > deploy.sh && git add a.js deploy.sh && git commit -qm a && printf 'a.js\ndeploy.sh\n' > .gitignore
+bash "$P/checks/git-sha.sh" . >/dev/null; r1=$?; bash "$P/checks/rsync-excludes.sh" --dir . >/dev/null; r2=$?
+[ $r1 = 1 ] && [ $r2 = 1 ] && ok "tracked files matching an ignore rule are still scanned" || bad "tracked ignored files ($r1 $r2)"
+mkdir -p "$T/sd" && cd "$T/sd" && git init -q && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m 0
+: > "$(printf 'a\nb')"; : > "$(printf 'a\tb')"; : > 'a?b'
+[ "$(bash "$P/skills/review/scope.sh" HEAD | grep -cx '  a?b')" = 3 ] && ok "scope keeps a\\nb, a\\tb and a?b as three names" || bad "scope dedupe after cleaning" "$(bash "$P/skills/review/scope.sh" HEAD | cat -A 2>/dev/null || bash "$P/skills/review/scope.sh" HEAD)"
+cd "$R"
+
 echo "lint"
 expect_rc 0 "tools/lint.sh" bash "$R/tools/lint.sh"
 

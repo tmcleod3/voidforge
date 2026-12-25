@@ -2,25 +2,31 @@
 # Shared helpers for VoidForge checks. Sourced, never executed.
 VF_HOME="${VF_HOME:-$HOME/.voidforge}"
 
+# vf_clean <text> — control characters (newline, tab, ESC) from a file name become '?', so a name
+# cannot fake an output line, send terminal escapes or add a field to the tab-separated logs.
+vf_clean() { printf '%s' "$1" | LC_ALL=C tr '\001-\037\177' '?'; }
 # vf_fired <lesson> <check> <detail> — record that a lesson caught something.
 vf_fired() {
   mkdir -p "$VF_HOME" 2>/dev/null || return 0
-  printf '%s\tcheck\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$(pwd)" "$3" \
+  printf '%s\tcheck\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$(vf_clean "$(pwd)")" "$(vf_clean "$3")" \
     >> "$VF_HOME/fired.log" 2>/dev/null || true
 }
 vf_pass() { printf 'PASS  %-15s %s\n' "$1" "$2"; }
-vf_fail() { printf 'FAIL  %-15s %s\n' "$1" "$2"; }
+vf_fail() { printf 'FAIL  %-15s %s\n' "$1" "$2"; }   # callers pass file names through vf_clean
 vf_skip() { printf 'SKIP  %-15s %s\n' "$1" "$2"; }
 
 # vf_scripts <dir> — candidate shell/deploy files tracked in a project (or found, if not git).
+# NUL-separated, so every file name arrives intact: git's "quoted\303\251" form, a newline, a | or &.
+# Sorted with LC_ALL=C: a locale can collate two different names (two emoji) as one and drop it.
 vf_scripts() {
-  local d="$1"
+  local d="$1" f
+  case "$d" in -*) d="./$d" ;; esac   # a dir named -x is not an option to find
   if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    git -C "$d" ls-files --cached --others --exclude-standard -- '*.sh' '*.bash' 'Makefile' '*/Makefile' '*.yml' '*.yaml' 'Procfile' '*deploy*' \
-      | sed "s|^|$d/|" | sort -u
+    git -C "$d" ls-files -z --cached --others --exclude-standard -- '*.sh' '*.bash' 'Makefile' '*/Makefile' '*.yml' '*.yaml' 'Procfile' '*deploy*' \
+      | LC_ALL=C sort -zu | while IFS= read -r -d '' f; do printf '%s/%s\0' "$d" "$f"; done
   else
     find "$d" \( -name node_modules -o -name .git \) -prune -o -type f \
-      \( -name '*.sh' -o -name '*.bash' -o -name Makefile -o -name '*.yml' -o -name '*.yaml' -o -name '*deploy*' \) -print
+      \( -name '*.sh' -o -name '*.bash' -o -name Makefile -o -name '*.yml' -o -name '*.yaml' -o -name '*deploy*' \) -print0
   fi
 }
 
@@ -29,7 +35,7 @@ vf_join_lines() {
   awk '{ if (buf == "") start = NR; line = $0
          if (sub(/\\[ \t]*$/, "", line)) { buf = buf line " "; next }
          print start ":" buf line; buf = "" }
-       END { if (buf != "") print start ":" buf }' "$1"
+       END { if (buf != "") print start ":" buf }' < "$1"
 }
 
 # vf_rsync_risky <command text>: exit 0 (risky) if any rsync in it deletes on the receiver with no

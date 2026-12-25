@@ -31,8 +31,8 @@ case "${1:-}" in
     shift; scope=personal; [ "${1:-}" = "--project" ] && { scope=project; shift; }
     area="${1:-}"; src="${2:-}"
     case "$area" in deploy|host|data|auth|tests-ci|ai|general) ;; *) echo "area must be one of: deploy host data auth tests-ci ai general" >&2; exit 2 ;; esac
-    [ -f "$src" ] && grep -q '^### ' "$src" || { echo "lesson file missing or has no '### ' heading" >&2; exit 2; }
-    for fld in Trigger Symptom Fix Source; do grep -q "\*\*$fld:\*\*" "$src" || { echo "lesson is missing **$fld:**" >&2; exit 2; }; done
+    [ -f "$src" ] && grep -q '^### ' < "$src" || { echo "lesson file missing or has no '### ' heading" >&2; exit 2; }
+    for fld in Trigger Symptom Fix Source; do grep -q "\*\*$fld:\*\*" < "$src" || { echo "lesson is missing **$fld:**" >&2; exit 2; }; done
     if [ $scope = project ]; then
       target=".claude/rules/voidforge-lessons.md"; prefix=VL
     elif [ -n "$repo" ] && [ -d "$repo/plugins/voidforge/rules" ]; then
@@ -48,9 +48,9 @@ case "${1:-}" in
     # next ID: highest existing number for this prefix across the corpus and the target
     n="$(cat "$corpus_dir"/*.md "$prules"/voidforge-personal-*.md "$target" 2>/dev/null | grep -oE "^### $prefix-[0-9]+" | grep -oE '[0-9]+$' | sort -n | tail -1)"
     id="$(printf '%s-%02d' "$prefix" $(( 10#${n:-0} + 1 )))"
-    head1="$(grep -m1 '^### ' "$src")"
+    head1="$(grep -m1 '^### ' < "$src")"   # < : a name like -v.md is not an option
     case "$head1" in "### "*" · "*) ;; *) echo "debrief: $src needs a heading like '### NEW · <title>' (first '### ' line was: ${head1:-none})" >&2; exit 2 ;; esac
-    { echo; sed "1,/^### /s/^### [^·]*·/### $id ·/" "$src"; } >> "$target"
+    { echo; sed "1,/^### /s/^### [^·]*·/### $id ·/" < "$src"; } >> "$target"
     echo "Added $id to $target" ;;
   stats)
     echo "fired (by lesson):"; [ -f "$home/fired.log" ] && cut -f3 "$home/fired.log" | sort | uniq -c | sort -rn
