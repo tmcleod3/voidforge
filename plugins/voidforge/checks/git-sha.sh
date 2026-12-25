@@ -16,7 +16,8 @@ if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   ex=(':!*.md' ':!*.lock' ':!*lock.json' ':!*.yml' ':!*.yaml' ':!.github/')
   # submodule.recurse=true would make git grep refuse its options; the error used to be hidden.
   git -C "$d" -c submodule.recurse=false grep -lz -E "$pat" -- "${ex[@]}" > "$w/l" 2> "$w/e"; rc=$?
-  [ $rc -le 1 ] || { vf_fail git-sha "git grep failed (exit $rc); nothing scanned: $(head -1 "$w/e")"; exit 1; }
+  # Exit 0/1 is not enough: a tracked file git cannot read is dropped with only a message on stderr.
+  [ $rc -le 1 ] && [ ! -s "$w/e" ] || { vf_fail git-sha "git grep failed (exit $rc); not everything was scanned: $(vf_clean "$(head -1 "$w/e")")"; exit 1; }
   git -C "$d" ls-files -z --others --exclude-standard -- "${ex[@]}" > "$w/u" 2> "$w/e" ||
     { vf_fail git-sha "git ls-files failed; untracked files not scanned: $(head -1 "$w/e")"; exit 1; }
   while IFS= read -r -d '' u; do   # untracked: regular files only (a FIFO would block)

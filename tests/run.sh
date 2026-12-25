@@ -375,6 +375,18 @@ if [ -r "$T/ur/deploy.sh" ]; then ok "unreadable script (skipped: running as roo
 else bash "$P/checks/rsync-excludes.sh" "$T/ur/deploy.sh" >/dev/null; r1=$?; bash "$P/checks/env-eval.sh" "$T/ur/load.sh" >/dev/null; r2=$?
   [ $r1 = 1 ] && [ $r2 = 1 ] && ok "an unreadable script fails rsync-excludes and env-eval, not PASS" || bad "unreadable script ($r1 $r2)"; fi
 chmod 600 "$T/ur/deploy.sh" "$T/ur/load.sh"
+mkdir -p "$T/gu" && cd "$T/gu" && git init -q && git config user.email t@t && git config user.name t
+printf '%s\n' "$GR" > b.js && git add b.js && git commit -qm b && chmod 000 b.js
+if [ -r b.js ]; then ok "unreadable tracked file (skipped: running as root)"
+else expect_rc 1 "git-sha fails when git grep cannot read a tracked file" bash "$P/checks/git-sha.sh" .; fi
+chmod 600 b.js
+mkdir -p "$T/gi" && cd "$T/gi" && git init -q && git config user.email t@t && git config user.name t
+printf '%s\n' "$GR" > a.js && printf '%s' "$RS" > deploy.sh && git add a.js deploy.sh && git commit -qm a && printf 'a.js\ndeploy.sh\n' > .gitignore
+bash "$P/checks/git-sha.sh" . >/dev/null; r1=$?; bash "$P/checks/rsync-excludes.sh" --dir . >/dev/null; r2=$?
+[ $r1 = 1 ] && [ $r2 = 1 ] && ok "tracked files matching an ignore rule are still scanned" || bad "tracked ignored files ($r1 $r2)"
+mkdir -p "$T/sd" && cd "$T/sd" && git init -q && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m 0
+: > "$(printf 'a\nb')"; : > "$(printf 'a\tb')"; : > 'a?b'
+[ "$(bash "$P/skills/review/scope.sh" HEAD | grep -cx '  a?b')" = 3 ] && ok "scope keeps a\\nb, a\\tb and a?b as three names" || bad "scope dedupe after cleaning" "$(bash "$P/skills/review/scope.sh" HEAD | cat -A 2>/dev/null || bash "$P/skills/review/scope.sh" HEAD)"
 cd "$R"
 
 echo "lint"
