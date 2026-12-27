@@ -48,6 +48,7 @@ vf_unlisted() {
 # say so in FAIL lines and return 1: the caller must not end in PASS.
 vf_list() {
   local f w rc; files=()
+  vf_named "$1" "$2" || return 1
   [ -d "$2" ] || return 0
   w="$(mktemp -d "${TMPDIR:-/tmp}/vf-list.XXXXXX")" || { vf_fail "$1" "no temp dir; nothing scanned"; return 1; }
   vf_scripts "$2" > "$w/l" 2> "$w/e"; rc=$?
@@ -66,6 +67,13 @@ vf_blocked() {
     p="${p%/*}"
     [ -d "$p" ] && { [ ! -x "$p" ]; return; }
   done
+  return 1
+}
+# vf_named <check> <path> — a path given on the command line must exist; if not, a FAIL line and return 1.
+vf_named() {
+  [ -e "$2" ] && return 0
+  if vf_blocked "$2"; then vf_fail "$1" "$(vf_clean "$2") is not readable; not scanned"
+  else vf_fail "$1" "'$(vf_clean "$2")' not found; not scanned"; fi
   return 1
 }
 

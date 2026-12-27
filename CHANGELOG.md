@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 - **Fixed**: `vf-check static`, `rsync-excludes --dir` and `env-eval --dir` printed PASS when the project had a folder they could not open; in a git project `git-sha` did too, for untracked folders. Git and `find` report such a folder only on stderr, or (macOS `find`, a folder that can be listed but not entered) not at all. Each scan now prints a FAIL line that names the folder. A folder that git ignores and `node_modules` are still left out on purpose.
 - **Fixed**: when git cannot list the files at all (a damaged index, say), `rsync-excludes` and `env-eval` fail instead of skipping.
+- **Changed**: a file or folder named on the command line that does not exist is now a FAIL (exit 1) with its name, in `static`, `rsync-excludes`, `env-eval`, `git-sha` and `remote-creds`. A mistyped file used to give PASS and a mistyped folder a skip. A shell pattern that matches nothing reaches the check as such a name and fails too.
 - **Tests**: hard links are scanned under every name that is not left out, also when the other name is in a skipped folder or outside the project; this already worked. One row per fault fails on the code before its fix.
 
 ## [24.1.3] - 2026-12-24

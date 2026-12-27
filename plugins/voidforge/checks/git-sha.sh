@@ -5,6 +5,7 @@
 [ "${1:-}" = "--dir" ] && shift
 d="${1:-.}"; [ "$d" = / ] || d="${d%/}"
 case "$d" in -*) d="./$d" ;; esac   # a dir named -x is not an option
+vf_named git-sha "$d" || exit 1
 [ -d "$d" ] || { vf_skip git-sha "no dir $d"; exit 2; }
 export LC_ALL=C   # bytes: no locale rejects a line or a name
 pat='refs/heads/|\.git/HEAD'

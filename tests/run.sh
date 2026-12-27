@@ -456,6 +456,22 @@ chmod 700 cache; mkdir -p "$T/xdg2/git" && chmod 000 "$T/xdg2/git"
 r="$(XDG_CONFIG_HOME="$T/xdg2" three . none)"; [ "$r" = 000 ] && ok "a harmless git warning does not fail the scans" || bad "harmless git warning ($r)"
 chmod 700 "$T/xdg2/git"; echo junk > .git/index
 r="$(three . index)"; [ "$r" = "111 named" ] && ok "a git listing that fails is a FAIL, not a skip" || bad "broken git index ($r)"
+echo "paths that do not exist"
+mkdir -p "$T/np" && cd "$T/np" && echo 'echo hi' > ok.sh && ln -s nowhere dangling.sh
+for c in rsync-excludes env-eval; do
+  o="$(bash "$P/checks/$c.sh" nofile.sh)"; r=$?
+  [ $r = 1 ] && [ "$o" = "$(printf 'FAIL  %-15s %s' $c "'nofile.sh' not found; not scanned")" ] && ok "$c: a named file that does not exist is a FAIL with its name" || bad "$c nofile.sh (rc=$r)" "$o"
+  o="$(bash "$P/checks/$c.sh" ok.sh dangling.sh "")"; r=$?
+  [ $r = 1 ] && [ "$(printf '%s\n' "$o" | grep -c '^FAIL.*not found')" = 2 ] && ! printf '%s' "$o" | grep -q PASS && ok "$c: one good file does not hide a dangling link or an empty name" || bad "$c mixed names (rc=$r)" "$o"
+  expect_rc 0 "$c: an existing file still passes" bash "$P/checks/$c.sh" ok.sh
+  expect_rc 2 "$c: no file named is still a skip" bash "$P/checks/$c.sh"
+done
+for c in rsync-excludes env-eval git-sha remote-creds; do
+  o="$(bash "$P/checks/$c.sh" --dir no/dir 2>&1)"; r=$?
+  [ $r = 1 ] && printf '%s' "$o" | grep -q "^FAIL.*'no/dir' not found" && ok "$c: a folder that does not exist is a FAIL with its name" || bad "$c --dir no/dir (rc=$r)" "$o"
+done
+expect_rc 1 "static fails on a folder that does not exist" bash "$P/bin/vf-check" static no/dir
+expect_rc 0 "static still passes an existing plain folder" bash "$P/bin/vf-check" static .
 cd "$R"
 
 echo "lint"

@@ -6,7 +6,7 @@ files=(); bad=0
 if [ "${1:-}" = "--dir" ]; then
   vf_list env-eval "${2:-.}" || bad=1
 else
-  files=("$@")
+  for f in "$@"; do if vf_named env-eval "$f"; then files+=("$f"); else bad=1; fi; done
 fi
 [ ${#files[@]} -gt 0 ] || [ $bad = 1 ] || { vf_skip env-eval "no files to scan"; exit 2; }
 pat='eval[[:space:]]+"?export|eval[^#]*\.env|export[[:space:]]+\$\((cat|grep|sed)[^)]*\.env|xargs[^|]*<[[:space:]]*[^[:space:]]*\.env|\.env[^|]*\|[[:space:]]*xargs'
