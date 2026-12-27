@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Added**: when a scan of a folder leaves something out on purpose, one line after the result says so, for example `Not looked at: node_modules/, vendor/lib/ and 2 more`. It names git-ignored folders, nested git repos and submodules, and outside git `node_modules`, also when they cannot be read. What is scanned and the exit codes do not change; `static` prints the line once. Single ignored files are not named.
 - **Changed**: a folder, named pipe or other non-file given where a file is expected, and a file given where a folder is expected, is a FAIL with its name. The first used to be a PASS, the second a skip.
 - **Fixed**: outside git, a project path that is itself a symlink (`static current`) is followed. The scans read nothing behind it on macOS and exited 0.
+- **Fixed**: scripts that are symlinks. Outside git they were not scanned at all; now they are scanned when they lead to a file, and named under `Not looked at` when they do not. `git-sha` also reads tracked symlinks, which `git grep` passes over. A link into a folder that cannot be entered is a FAIL with its name, in git too. Links to folders are not followed.
 - **Tests**: hard links are scanned under every name that is not left out, also when the other name is in a skipped folder or outside the project; this already worked. One row per fault fails on the code before its fix.
 
 ## [24.1.3] - 2026-12-24

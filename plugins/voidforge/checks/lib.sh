@@ -15,6 +15,7 @@ vf_pass() { printf 'PASS  %-15s %s\n' "$1" "$2"; }
 vf_fail() { printf 'FAIL  %-15s %s\n' "$1" "$2"; }   # callers pass file names through vf_clean
 vf_skip() { printf 'SKIP  %-15s %s\n' "$1" "$2"; }
 
+VF_NAMES=(-name '*.sh' -o -name '*.bash' -o -name Makefile -o -name '*.yml' -o -name '*.yaml' -o -name '*deploy*')
 # vf_scripts <dir> — candidate shell/deploy files tracked in a project (or found, if not git).
 # NUL-separated, so every file name arrives intact: git's "quoted\303\251" form, a newline, a | or &.
 # Sorted with LC_ALL=C: a locale can collate two different names (two emoji) as one and drop it.
@@ -27,10 +28,10 @@ vf_scripts() (
       | sort -zu | while IFS= read -r -d '' f; do printf '%s/%s\0' "$d" "$f"; done
   else
     # -H: <dir> itself may be a symlink. Folders come along because macOS find says nothing (exit 0) about one it can list but not enter.
-    find -H "$d" \( -name node_modules -o -name .git \) -prune -o \( -type d -o -type f \
-      \( -name '*.sh' -o -name '*.bash' -o -name Makefile -o -name '*.yml' -o -name '*.yaml' -o -name '*deploy*' \) \) -print0 \
+    find -H "$d" \( -name node_modules -o -name .git \) -prune -o \( -type d -o \
+      \( -type f -o -type l \) \( "${VF_NAMES[@]}" \) \) -print0 \
       | while IFS= read -r -d '' f; do
-          if [ ! -d "$f" ]; then printf '%s\0' "$f"
+          if [ -L "$f" ] || [ ! -d "$f" ]; then printf '%s\0' "$f"
           elif [ -r "$f" ] && [ ! -x "$f" ]; then printf 'find: %s: folder cannot be entered\n' "$(vf_clean "$f")" >&2; fi
         done
   fi
@@ -57,14 +58,20 @@ vf_list() {
   rm -rf "$w"
   [ $rc -eq 0 ]
 }
-# vf_blocked <path> — true if <path> cannot be looked up because a folder above it cannot be entered.
-# Such a file is not missing: [ -f ] is false for it, but it must be reported, not passed over.
+# vf_blocked <path> — true if <path> cannot be looked up because a folder above it, or above the target of a
+# symlink on the way, cannot be entered. Such a file is not missing: [ -f ] is false for it, but it must be
+# reported, not passed over. Gives up after 40 links, as the system does (a loop leads to no file).
 vf_blocked() {
-  local p="$1"
+  local p="$1" q t hop=0
   [ -e "$p" ] && return 1
-  while case "$p" in */*) true ;; *) false ;; esac; do
-    p="${p%/*}"
-    [ -d "$p" ] && { [ ! -x "$p" ]; return; }
+  while [ $((hop+=1)) -le 40 ]; do
+    q="$p"
+    while [ ! -L "$q" ]; do   # up to the nearest link or existing folder
+      [ -d "$q" ] && { [ ! -x "$q" ]; return; }
+      case "$q" in */*) q="${q%/*}" ;; *) return 1 ;; esac
+    done
+    t="$(readlink "$q"; echo .)"; t="${t%??}${p#"$q"}"   # the "." keeps a newline at the end of a name
+    case "$t" in /*) p="$t" ;; *) case "$q" in */*) p="${q%/*}/$t" ;; *) p="$t" ;; esac ;; esac
   done
   return 1
 }
@@ -80,7 +87,7 @@ vf_named() {
 }
 
 # vf_left_names <dir> — NUL-separated folders that the scans leave out on purpose. In git: ignored folders,
-# nested repos (listed as "name/") and submodules; outside git: node_modules.
+# nested repos (listed as "name/") and submodules; outside git: node_modules, and script links that lead to no file.
 vf_left_names() (
   d="$1"; [ "$d" = / ] || d="${d%/}"; export LC_ALL=C
   case "$d" in -*) d="./$d" ;; esac
@@ -92,8 +99,12 @@ vf_left_names() (
     git -C "$d" ls-files -z --stage | while IFS= read -r -d '' f; do
       case "$f" in 160000\ *) printf '%s/\0' "${f#*$'\t'}" ;; esac; done
   else
-    find -H "$d" -name .git -prune -o -type d -name node_modules -prune -print0 |
-      while IFS= read -r -d '' f; do [ "$f" = "$d" ] && f=.; printf '%s/\0' "${f#"$d"/}"; done
+    find -H "$d" -name .git -prune -o -type d -name node_modules -prune -print0 -o -type l \( "${VF_NAMES[@]}" \) -print0 |
+      while IFS= read -r -d '' f; do
+        if [ "$f" = "$d" ]; then printf './\0'
+        elif [ ! -L "$f" ]; then printf '%s/\0' "${f#"$d"/}"
+        elif [ ! -f "$f" ] && ! vf_blocked "$f"; then printf '%s\0' "${f#"$d"/}"; fi   # a blocked one is a FAIL
+      done
   fi
 ) 2>/dev/null
 # vf_left_out <dir> — after a result: one line with up to three of those folders and a count, or nothing.
@@ -103,7 +114,7 @@ vf_left_out() {
   [ -z "${VF_LEFT_LATER:-}" ] && [ -d "$1" ] || return 0
   while IFS= read -r -d '' f || [ -n "$prev" ]; do
     [ "$f" = ./ ] && { self=1; continue; }
-    if [ -n "$prev" ]; then case "$f" in "$prev"*) ;;   # sorted: git also lists the parent of an ignored folder
+    if [ -n "$prev" ]; then case "$f" in "${prev%/}"/*) ;;   # sorted: git also lists the parent of an ignored folder
       *) n=$((n+1)); [ $n -gt 3 ] || out="$out${out:+, }$(vf_clean "$prev")" ;; esac; fi
     prev="$f"
   done < <(vf_left_names "$1" | LC_ALL=C sort -zu)

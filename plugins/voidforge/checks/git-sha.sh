@@ -24,16 +24,20 @@ if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   git -C "$d" ls-files -z --others --exclude-standard -- "${ex[@]}" > "$w/u" 2> "$w/e" ||
     { vf_fail git-sha "git ls-files failed; untracked files not scanned: $(head -1 "$w/e")"; exit 1; }
   vf_unlisted git-sha "$w/e" && bad=1   # git exits 0 when it cannot open a folder
-  while IFS= read -r -d '' u; do   # untracked: regular files only (a FIFO would block)
-    [ -f "$d/$u" ] || vf_blocked "$d/$u" || continue
-    { [ ! -r "$d/$u" ] || grep -qE -- "$pat" "$d/$u"; } && printf '%s\0' "$u"
-  done < "$w/u" >> "$w/l"
+  git -C "$d" ls-files -z --stage -- "${ex[@]}" | while IFS= read -r -d '' u; do   # git grep passes over symlinks
+    case "$u" in 120000\ *) printf '%s\0' "${u#*$'\t'}" ;; esac; done >> "$w/u"
 else   # "$d/": BSD grep does not follow a symlink that is named without the slash
   grep -rlE --null -D skip --exclude-dir=node_modules --exclude-dir=.git --exclude='*.md' --exclude='*.yml' \
     --exclude='*.yaml' --exclude-dir=.github -e "$pat" -- "$d/" > "$w/g" 2> "$w/e"; rc=$?
   [ $rc -le 1 ] || { vf_fail git-sha "some files under $(vf_clean "$d") could not be read: $(head -1 "$w/e")"; bad=1; }
   while IFS= read -r -d '' f; do printf '%s\0' "${f#"$d"/}"; done < "$w/g" > "$w/l"
+  find -H "$d" \( -name node_modules -o -name .git -o -name .github \) -prune -o -type l ! -name '*.md' ! -name '*.yml' \
+    ! -name '*.yaml' -print0 2>/dev/null | while IFS= read -r -d '' f; do printf '%s\0' "${f#"$d"/}"; done > "$w/u"
 fi
+while IFS= read -r -d '' u; do   # untracked files and symlinks: regular files only (a FIFO would block)
+  [ -f "$d/$u" ] || vf_blocked "$d/$u" || continue
+  { [ ! -r "$d/$u" ] || grep -qE -- "$pat" "$d/$u"; } && printf '%s\0' "$u"
+done < "$w/u" >> "$w/l"
 while IFS= read -r -d '' rel; do
   [ -n "$rel" ] || continue
   f="$d/$rel"; rn="$(vf_clean "$rel")"

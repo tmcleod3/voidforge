@@ -514,6 +514,24 @@ for a in current current/; do r="$(three $a in/)"
   [ "$r" = "111 named" ] && ok "plain: all three scans read the project behind $a" || bad "plain: linked project path $a ($r)"; done
 [ "$(left current)" = "Not looked at: node_modules/" ] && ok "plain: left-out folders behind a linked project path are named" || bad "plain: left-out line behind a link" "$(left current)"
 git -C real init -q; r="$(three current in/)"; [ "$r" = "111 named" ] && ok "git: all three scans read the project behind a link" || bad "git: linked project path ($r)"
+echo "scripts that are symlinks"
+for m in plain git; do
+  K="$T/sl-$m"; mkdir -p "$K/p" && cd "$K" && risky sec/in && echo 'echo hi' > p/ok.sh && for f in deploy.sh env.sh ref.js; do ln -s ../sec/in/$f p/$f; done
+  [ $m = plain ] || { git -C p init -q && git -C p add .; }
+  r="$(three p ref.js)"; case "$r" in 111*) ok "$m: a script that is a symlink is scanned" ;; *) bad "$m: linked scripts ($r)" ;; esac
+  for lock in sec sec/in; do chmod 000 $lock   # the folder that holds the target, and one above it
+    if [ -x $lock ]; then ok "$m: linked scripts, target locked (skipped: running as root)"
+    else o="$(bash "$P/bin/vf-check" static p 2>&1)"; r=$?
+      [ $r = 1 ] && [ "$(printf '%s\n' "$o" | grep -cE '^FAIL  (rsync-excludes  p/deploy.sh is not |env-eval        p/env.sh is not |git-sha         ref.js listed but un)readable')" = 3 ] && ok "$m: a script that links into a locked folder ($lock) is a FAIL with its name" || bad "$m: link into locked $lock (rc=$r)" "$o"; fi
+    chmod 700 $lock; done
+  rm p/*.sh p/ref.js; ln -s ../way sec/hop; ln -s sec/in way; ln -s ../sec/hop/deploy.sh p/deploy.sh; chmod 000 sec/in; [ $m = plain ] || git -C p add -A
+  if [ -x sec/in ]; then ok "$m: chain of links (skipped: running as root)"
+  else expect_rc 1 "$m: a chain of links into a locked folder is followed" bash "$P/checks/rsync-excludes.sh" --dir p; fi
+  chmod 700 sec/in
+done
+mkdir -p "$T/sl-odd/t" && cd "$T/sl-odd" && echo 'echo hi' > ok.sh && ln -s loop.sh loop.sh && ln -s gone gone.sh && ln -s . t/again && ln -s t deploy && ln -s ok.sh fine.sh
+o="$(bash "$P/bin/vf-check" static . 2>/dev/null)"; r=$?
+[ $r = 0 ] && [ "$(printf '%s\n' "$o" | tail -1)" = "Not looked at: deploy, gone.sh, loop.sh" ] && ok "plain: script links that lead to no file are named; loops end" || bad "plain: odd links (rc=$r)" "$o"
 cd "$R"
 
 echo "lint"
