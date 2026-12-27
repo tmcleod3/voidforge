@@ -18,16 +18,55 @@ vf_skip() { printf 'SKIP  %-15s %s\n' "$1" "$2"; }
 # vf_scripts <dir> — candidate shell/deploy files tracked in a project (or found, if not git).
 # NUL-separated, so every file name arrives intact: git's "quoted\303\251" form, a newline, a | or &.
 # Sorted with LC_ALL=C: a locale can collate two different names (two emoji) as one and drop it.
-vf_scripts() {
-  local d="$1" f
+# Runs in a subshell with pipefail, so a git or find that fails gives a non-zero exit. Use vf_list, which checks it.
+vf_scripts() (
+  d="$1"; set -o pipefail; export LC_ALL=C
   case "$d" in -*) d="./$d" ;; esac   # a dir named -x is not an option to find
   if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     git -C "$d" ls-files -z --cached --others --exclude-standard -- '*.sh' '*.bash' 'Makefile' '*/Makefile' '*.yml' '*.yaml' 'Procfile' '*deploy*' \
-      | LC_ALL=C sort -zu | while IFS= read -r -d '' f; do printf '%s/%s\0' "$d" "$f"; done
+      | sort -zu | while IFS= read -r -d '' f; do printf '%s/%s\0' "$d" "$f"; done
   else
-    find "$d" \( -name node_modules -o -name .git \) -prune -o -type f \
-      \( -name '*.sh' -o -name '*.bash' -o -name Makefile -o -name '*.yml' -o -name '*.yaml' -o -name '*deploy*' \) -print0
+    # Folders come along because macOS find says nothing (exit 0) about one it can list but not enter.
+    find "$d" \( -name node_modules -o -name .git \) -prune -o \( -type d -o -type f \
+      \( -name '*.sh' -o -name '*.bash' -o -name Makefile -o -name '*.yml' -o -name '*.yaml' -o -name '*deploy*' \) \) -print0 \
+      | while IFS= read -r -d '' f; do
+          if [ ! -d "$f" ]; then printf '%s\0' "$f"
+          elif [ -r "$f" ] && [ ! -x "$f" ]; then printf 'find: %s: folder cannot be entered\n' "$(vf_clean "$f")" >&2; fi
+        done
   fi
+)
+
+# vf_unlisted <check> <stderr file> — a FAIL line for each folder that git or find could not open and for each
+# error; true if there was one. Git's other warnings (an unreadable ~/.config/git, say) are harmless.
+vf_unlisted() {
+  local l found=1
+  while IFS= read -r l; do vf_fail "$1" "not everything was scanned: $(vf_clean "$l")"; found=0
+  done < <(LC_ALL=C grep -E '^(error|fatal|find): |^warning: could not open directory' "$2")
+  return $found
+}
+# vf_list <check> <dir> — put the names from vf_scripts in files[]. If part of <dir> could not be listed,
+# say so in FAIL lines and return 1: the caller must not end in PASS.
+vf_list() {
+  local f w rc; files=()
+  [ -d "$2" ] || return 0
+  w="$(mktemp -d "${TMPDIR:-/tmp}/vf-list.XXXXXX")" || { vf_fail "$1" "no temp dir; nothing scanned"; return 1; }
+  vf_scripts "$2" > "$w/l" 2> "$w/e"; rc=$?
+  while IFS= read -r -d '' f; do files+=("$f"); done < "$w/l"
+  if vf_unlisted "$1" "$w/e"; then rc=1
+  elif [ $rc -ne 0 ]; then vf_fail "$1" "listing the files failed (exit $rc); not everything was scanned"; fi
+  rm -rf "$w"
+  [ $rc -eq 0 ]
+}
+# vf_blocked <path> — true if <path> cannot be looked up because a folder above it cannot be entered.
+# Such a file is not missing: [ -f ] is false for it, but it must be reported, not passed over.
+vf_blocked() {
+  local p="$1"
+  [ -e "$p" ] && return 1
+  while case "$p" in */*) true ;; *) false ;; esac; do
+    p="${p%/*}"
+    [ -d "$p" ] && { [ ! -x "$p" ]; return; }
+  done
+  return 1
 }
 
 # vf_join_lines <file> — print logical lines (backslash continuations joined) as "lineno:text".

@@ -13,7 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Changed**: VF-38 names three look-alikes of a gate that never failed (the red run never started, the stub never reaches the bug, a failed scan reads as "nothing found") and asks to break a fix with several parts one part at a time.
 - **Changed**: review lenses ask more. Runtime: does a health check really query the database, does the alarm survive the fault it reports, and has the way back been tested with the old version on the new schema. UI states: double submit on a slow line, values shown once, "all is well" lines, loaders' error paths. Data: confirm-then-write.
 - **Fixed**: the example in VF-04 piped `find` into `head`, which hid a failed `find`; it now stops on that.
-- The corpus stays at its cap of 60 lessons; no hook, check or always-on text changed.
+- The corpus stays at its cap of 60 lessons; these notes change no hook, check or always-on text.
+
+### Checks do not pass over folders they cannot read
+
+- **Fixed**: `vf-check static`, `rsync-excludes --dir` and `env-eval --dir` printed PASS when the project had a folder they could not open; in a git project `git-sha` did too, for untracked folders. Git and `find` report such a folder only on stderr, or (macOS `find`, a folder that can be listed but not entered) not at all. Each scan now prints a FAIL line that names the folder. A folder that git ignores and `node_modules` are still left out on purpose.
+- **Fixed**: when git cannot list the files at all (a damaged index, say), `rsync-excludes` and `env-eval` fail instead of skipping.
+- **Tests**: hard links are scanned under every name that is not left out, also when the other name is in a skipped folder or outside the project; this already worked. One row per fault fails on the code before its fix.
 
 ## [24.1.3] - 2026-12-24
 

@@ -23,8 +23,9 @@ if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   fi
   git -C "$d" ls-files -z --others --exclude-standard -- "${ex[@]}" > "$w/u" 2> "$w/e" ||
     { vf_fail git-sha "git ls-files failed; untracked files not scanned: $(head -1 "$w/e")"; exit 1; }
+  vf_unlisted git-sha "$w/e" && bad=1   # git exits 0 when it cannot open a folder
   while IFS= read -r -d '' u; do   # untracked: regular files only (a FIFO would block)
-    [ -f "$d/$u" ] || continue
+    [ -f "$d/$u" ] || vf_blocked "$d/$u" || continue
     { [ ! -r "$d/$u" ] || grep -qE -- "$pat" "$d/$u"; } && printf '%s\0' "$u"
   done < "$w/u" >> "$w/l"
 else

@@ -417,6 +417,45 @@ bash "$P/checks/git-sha.sh" . >/dev/null; r1=$?; bash "$P/checks/rsync-excludes.
 mkdir -p "$T/sd" && cd "$T/sd" && git init -q && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m 0
 : > "$(printf 'a\nb')"; : > "$(printf 'a\tb')"; : > 'a?b'
 [ "$(bash "$P/skills/review/scope.sh" HEAD | grep -cx '  a?b')" = 3 ] && ok "scope keeps a\\nb, a\\tb and a?b as three names" || bad "scope dedupe after cleaning" "$(bash "$P/skills/review/scope.sh" HEAD | cat -A 2>/dev/null || bash "$P/skills/review/scope.sh" HEAD)"
+echo "hard links and unreadable folders"
+EV=$'eval "export $(cat .env)"\n'
+risky() { mkdir -p "$1" && printf '%s' "$RS" > "$1/deploy.sh" && printf '%s' "$EV" > "$1/env.sh" && printf '%s\n' "$GR" > "$1/ref.js"; }
+three() { # three <dir> <folder>: exit codes of the three scans, and "named" if each has a FAIL line naming the folder
+  local c o r s="" k=0
+  for c in rsync-excludes env-eval git-sha; do
+    o="$(bash "$P/checks/$c.sh" --dir "$1" 2>/dev/null)"; r=$?; s="$s$r"
+    printf '%s\n' "$o" | grep '^FAIL' | grep -q "$2" && k=$((k+1)); done
+  [ $k = 3 ] && s="$s named"; echo "$s"; }
+for m in git plain; do
+  H="$T/hl-$m"; mkdir -p "$H/a/scripts"; risky "$H/a/node_modules"; ln "$H/a/node_modules"/* "$H/a/scripts/"
+  [ $m = git ] && git -C "$H/a" init -q && echo node_modules/ > "$H/a/.gitignore"
+  r="$(three "$H/a" scripts/)"
+  [ "$r" = "111 named" ] && ok "$m: a file hard-linked into a skipped and a scanned folder is scanned" || bad "$m: hard link in two folders ($r)"
+  mkdir -p "$H/b" && ln "$H/a/scripts"/* "$H/b/" && { [ $m = plain ] || git -C "$H/b" init -q; }
+  r="$(three "$H/b" .)"
+  [ "$r" = "111 named" ] && ok "$m: a hard link to a file outside the project is scanned" || bad "$m: hard link from outside ($r)"
+  # Folder modes: 000 closed; 444 names can be listed, files not opened. The risky files have a second name elsewhere.
+  for mode in 000 444; do
+    L="$H/l$mode"; mkdir -p "$L/locked" && echo 'echo hi' > "$L/ok.sh" && ln "$H/b"/*.* "$L/locked/" && { [ $m = plain ] || git -C "$L" init -q; }
+    chmod $mode "$L/locked"
+    if [ -x "$L/locked" ]; then ok "$m: unreadable folder $mode (skipped: running as root)"
+    else r="$(three "$L" locked)"
+      [ "$r" = "111 named" ] && ok "$m: hard links in an unreadable folder ($mode) fail all three scans, folder named" || bad "$m: unreadable folder $mode ($r)"; fi
+    chmod 700 "$L/locked"
+  done
+done
+L="$T/hl-git/tracked"; mkdir -p "$L" && cd "$L" && git init -q && git config user.email t@t && git config user.name t
+risky locked/in && echo 'echo hi' > ok.sh && echo 'echo hi' > gone.sh && git add . && git commit -qm a && rm gone.sh && chmod 000 locked
+if [ -x locked ]; then ok "tracked files in an unreadable folder (skipped: running as root)"
+else r="$(three . locked)"; [ "$r" = "111 named" ] && ok "tracked files in an unreadable folder fail all three scans" || bad "tracked files in an unreadable folder ($r)"; fi
+chmod 700 locked && git rm -rq --cached locked && rm -rf locked && git commit -qm b
+r="$(three . none)"; [ "$r" = 000 ] && ok "a tracked file that was deleted does not fail the scans" || bad "deleted tracked file ($r)"
+mkdir cache && echo cache/ > .gitignore && chmod 000 cache
+r="$(three . none)"; [ "$r" = 000 ] && ok "an unreadable folder that git ignores does not fail the scans" || bad "ignored unreadable folder ($r)"
+chmod 700 cache; mkdir -p "$T/xdg2/git" && chmod 000 "$T/xdg2/git"
+r="$(XDG_CONFIG_HOME="$T/xdg2" three . none)"; [ "$r" = 000 ] && ok "a harmless git warning does not fail the scans" || bad "harmless git warning ($r)"
+chmod 700 "$T/xdg2/git"; echo junk > .git/index
+r="$(three . index)"; [ "$r" = "111 named" ] && ok "a git listing that fails is a FAIL, not a skip" || bad "broken git index ($r)"
 cd "$R"
 
 echo "lint"
