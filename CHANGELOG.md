@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Changed**: a folder, named pipe or other non-file given where a file is expected, and a file given where a folder is expected, is a FAIL with its name. The first used to be a PASS, the second a skip.
 - **Fixed**: outside git, a project path that is itself a symlink (`static current`) is followed. The scans read nothing behind it on macOS and exited 0.
 - **Fixed**: scripts that are symlinks. Outside git they were not scanned at all; now they are scanned when they lead to a file, and named under `Not looked at` when they do not. `git-sha` also reads tracked symlinks, which `git grep` passes over. A link into a folder that cannot be entered is a FAIL with its name, in git too. Links to folders are not followed.
+- **Fixed**: run from a git hook, the checks looked at the hook's own repository instead of the folder they were given, because git sets `GIT_DIR` and others there. They now drop the variables that `git rev-parse --local-env-vars` lists. That includes settings passed as `GIT_CONFIG_COUNT`; put a `safe.directory` for CI in git's global config instead.
+- **Fixed**: `remote-creds` said "is not a git repo" and `static` exited 0 when git could not use the repository (a damaged or unreadable `.git/config` or `.git`, a folder owned by someone else). That is now a FAIL with git's error.
 - **Tests**: hard links are scanned under every name that is not left out, also when the other name is in a skipped folder or outside the project; this already worked. One row per fault fails on the code before its fix.
 
 ## [24.1.3] - 2026-12-24

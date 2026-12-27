@@ -1,6 +1,8 @@
 # shellcheck shell=bash
 # Shared helpers for VoidForge checks. Sourced, never executed.
 VF_HOME="${VF_HOME:-$HOME/.voidforge}"
+# In a git hook GIT_DIR and others point at the hook's repo and would win over the folder that a check is given.
+[ -z "${!GIT_*}" ] || unset $(git rev-parse --local-env-vars 2>/dev/null)
 
 # vf_clean <text> — control characters (newline, tab, ESC) from a file name become '?', so a name
 # cannot fake an output line, send terminal escapes or add a field to the tab-separated logs.

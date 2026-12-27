@@ -532,6 +532,22 @@ done
 mkdir -p "$T/sl-odd/t" && cd "$T/sl-odd" && echo 'echo hi' > ok.sh && ln -s loop.sh loop.sh && ln -s gone gone.sh && ln -s . t/again && ln -s t deploy && ln -s ok.sh fine.sh
 o="$(bash "$P/bin/vf-check" static . 2>/dev/null)"; r=$?
 [ $r = 0 ] && [ "$(printf '%s\n' "$o" | tail -1)" = "Not looked at: deploy, gone.sh, loop.sh" ] && ok "plain: script links that lead to no file are named; loops end" || bad "plain: odd links (rc=$r)" "$o"
+echo "which repository is asked"
+mkdir -p "$T/env" && cd "$T/env" && git init -q hook && git init -q other && git -C other remote add origin 'https://user:not-a-real-pw@fixture.invalid/x.git' && risky other/s
+hooked() { GIT_DIR="$T/env/hook/.git" GIT_WORK_TREE="$T/env/hook" GIT_INDEX_FILE="$T/env/hook/.git/index" GIT_PREFIX= "$@"; }
+o="$(hooked bash "$P/checks/remote-creds.sh" other)"; r=$?
+[ $r = 1 ] && ! printf '%s' "$o" | grep -q not-a-real && ok "remote-creds from a git hook reads the named repo, value hidden" || bad "remote-creds with GIT_DIR set (rc=$r)" "$o"
+r="$(hooked three other s/)"; [ "$r" = "111 named" ] && ok "the three scans from a git hook read the named repo" || bad "scans with GIT_DIR set ($r)"
+echo node_modules/ > other/.gitignore; mkdir other/node_modules; [ "$(hooked left other)" = "Not looked at: node_modules/" ] && ok "the left-out line from a git hook is about the named repo" || bad "left-out line with GIT_DIR set" "$(hooked left other)"
+broken() { # broken <name> <text git must be quoted with>
+  local o r; o="$(bash "$P/checks/remote-creds.sh" b/s 2>&1)"; r=$?
+  [ $r = 1 ] && printf '%s\n' "$o" | grep -q "^FAIL.*$2" && [ "$(printf '%s\n' "$o" | wc -l | tr -d ' ')" = 1 ] && ok "remote-creds: $1 is a FAIL with git's error" || bad "remote-creds: $1 (rc=$r)" "$o"; }
+git init -q b && mkdir b/s && cp b/.git/config cfg && echo '[broken' > b/.git/config && broken "a damaged .git/config" "bad config line 1"; cp cfg b/.git/config
+chmod 000 b/.git/config; if [ -r b/.git/config ]; then ok "unreadable .git/config (skipped: running as root)"; else broken "an unreadable .git/config" "ermission denied"; fi; chmod 600 b/.git/config
+chmod 000 b/.git; if [ -r b/.git ]; then ok "unreadable .git (skipped: running as root)"; else broken "an unreadable .git" "not a git repository"; fi; chmod 700 b/.git
+mv b/.git/HEAD h && broken "a .git without HEAD" "not a git repository"; mv h b/.git/HEAD
+expect_rc 0 "remote-creds: the repaired repo passes" bash "$P/checks/remote-creds.sh" b/s
+mkdir -p n/.git; expect_rc 2 "remote-creds: a plain folder, even with an empty .git, is still a skip" bash "$P/checks/remote-creds.sh" n
 cd "$R"
 
 echo "lint"
