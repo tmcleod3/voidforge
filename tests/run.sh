@@ -559,6 +559,7 @@ if [ -x pg ]; then ok "ignored content (skipped: running as root)"; else
   row 000 "a ! rule above pg/* does not matter" '!keep.sh\npg/*\n'
   row 000 "pg/** is read the same way" '/pg/**\n'
   row 111 "a ! rule below pg/* may take a file back: FAIL" 'pg/*\n!pg/keep.sh\n'
+  row 111 "a last rule !pg/* takes everything back: FAIL" 'pg/*\n!pg/*\n'
   row 111 "a rule for some names only: FAIL" 'pg/*.log\npg/v*\n'
   row 111 "no rule: FAIL" '*.log\n'
   chmod 700 pg; rm -r pg; chmod 000 sub/pg
