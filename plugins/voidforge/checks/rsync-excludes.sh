@@ -7,7 +7,7 @@ files=(); bad=0; dir=""
 if [ "${1:-}" = "--dir" ]; then
   dir="${2:-.}"; vf_list rsync-excludes "$dir" || bad=1
 else
-  for f in "$@"; do if vf_named rsync-excludes "$f"; then files+=("$f"); else bad=1; fi; done
+  for f in "$@"; do if vf_named rsync-excludes "$f" file; then files+=("$f"); else bad=1; fi; done
 fi
 [ ${#files[@]} -gt 0 ] || [ $bad = 1 ] || { vf_skip rsync-excludes "no files to scan"; vf_left_out "$dir"; exit 2; }
 seen=0

@@ -21,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Fixed**: when git cannot list the files at all (a damaged index, say), `rsync-excludes` and `env-eval` fail instead of skipping.
 - **Changed**: a file or folder named on the command line that does not exist is now a FAIL (exit 1) with its name, in `static`, `rsync-excludes`, `env-eval`, `git-sha` and `remote-creds`. A mistyped file used to give PASS and a mistyped folder a skip. A shell pattern that matches nothing reaches the check as such a name and fails too.
 - **Added**: when a scan of a folder leaves something out on purpose, one line after the result says so, for example `Not looked at: node_modules/, vendor/lib/ and 2 more`. It names git-ignored folders, nested git repos and submodules, and outside git `node_modules`, also when they cannot be read. What is scanned and the exit codes do not change; `static` prints the line once. Single ignored files are not named.
+- **Changed**: a folder, named pipe or other non-file given where a file is expected, and a file given where a folder is expected, is a FAIL with its name. The first used to be a PASS, the second a skip.
+- **Fixed**: outside git, a project path that is itself a symlink (`static current`) is followed. The scans read nothing behind it on macOS and exited 0.
 - **Tests**: hard links are scanned under every name that is not left out, also when the other name is in a skipped folder or outside the project; this already worked. One row per fault fails on the code before its fix.
 
 ## [24.1.3] - 2026-12-24

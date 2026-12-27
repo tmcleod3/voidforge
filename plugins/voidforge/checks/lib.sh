@@ -26,8 +26,8 @@ vf_scripts() (
     git -C "$d" ls-files -z --cached --others --exclude-standard -- '*.sh' '*.bash' 'Makefile' '*/Makefile' '*.yml' '*.yaml' 'Procfile' '*deploy*' \
       | sort -zu | while IFS= read -r -d '' f; do printf '%s/%s\0' "$d" "$f"; done
   else
-    # Folders come along because macOS find says nothing (exit 0) about one it can list but not enter.
-    find "$d" \( -name node_modules -o -name .git \) -prune -o \( -type d -o -type f \
+    # -H: <dir> itself may be a symlink. Folders come along because macOS find says nothing (exit 0) about one it can list but not enter.
+    find -H "$d" \( -name node_modules -o -name .git \) -prune -o \( -type d -o -type f \
       \( -name '*.sh' -o -name '*.bash' -o -name Makefile -o -name '*.yml' -o -name '*.yaml' -o -name '*deploy*' \) \) -print0 \
       | while IFS= read -r -d '' f; do
           if [ ! -d "$f" ]; then printf '%s\0' "$f"
@@ -48,8 +48,7 @@ vf_unlisted() {
 # say so in FAIL lines and return 1: the caller must not end in PASS.
 vf_list() {
   local f w rc; files=()
-  vf_named "$1" "$2" || return 1
-  [ -d "$2" ] || return 0
+  vf_named "$1" "$2" folder || return 1
   w="$(mktemp -d "${TMPDIR:-/tmp}/vf-list.XXXXXX")" || { vf_fail "$1" "no temp dir; nothing scanned"; return 1; }
   vf_scripts "$2" > "$w/l" 2> "$w/e"; rc=$?
   while IFS= read -r -d '' f; do files+=("$f"); done < "$w/l"
@@ -69,10 +68,13 @@ vf_blocked() {
   done
   return 1
 }
-# vf_named <check> <path> — a path given on the command line must exist; if not, a FAIL line and return 1.
+# vf_named <check> <path> file|folder — a path given on the command line must exist and be of that kind (a link
+# counts as what it leads to); if not, a FAIL line and return 1.
 vf_named() {
-  [ -e "$2" ] && return 0
-  if vf_blocked "$2"; then vf_fail "$1" "$(vf_clean "$2") is not readable; not scanned"
+  if [ -e "$2" ]; then
+    case "$3" in file) [ -f "$2" ] && return 0 ;; *) [ -d "$2" ] && return 0 ;; esac
+    vf_fail "$1" "'$(vf_clean "$2")' is not a ${3/#file/regular file}; not scanned"
+  elif vf_blocked "$2"; then vf_fail "$1" "$(vf_clean "$2") is not readable; not scanned"
   else vf_fail "$1" "'$(vf_clean "$2")' not found; not scanned"; fi
   return 1
 }
@@ -90,7 +92,7 @@ vf_left_names() (
     git -C "$d" ls-files -z --stage | while IFS= read -r -d '' f; do
       case "$f" in 160000\ *) printf '%s/\0' "${f#*$'\t'}" ;; esac; done
   else
-    find "$d" -name .git -prune -o -type d -name node_modules -prune -print0 |
+    find -H "$d" -name .git -prune -o -type d -name node_modules -prune -print0 |
       while IFS= read -r -d '' f; do [ "$f" = "$d" ] && f=.; printf '%s/\0' "${f#"$d"/}"; done
   fi
 ) 2>/dev/null

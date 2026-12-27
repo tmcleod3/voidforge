@@ -497,6 +497,23 @@ o="$(left p/)"; r="$(bash "$P/bin/vf-check" static p >/dev/null 2>&1; echo $?)";
 [ "$o" = "Not looked at: node_modules/, s/node_modules/" ] && [ $r = 0 ] && ok "plain: node_modules is named, also when unreadable, exit code 0" || bad "plain: left-out folders (rc=$r)" "$o"
 printf '%s' "$RS" > p/deploy.sh; bash "$P/bin/vf-check" static p > out 2>/dev/null; r=$?
 [ $r = 1 ] && [ "$(tail -1 out)" = "Not looked at: node_modules/, s/node_modules/" ] && ok "a FAIL keeps exit code 1; the line comes last" || bad "left-out line after a FAIL (rc=$r)" "$(cat out)"
+echo "the wrong kind of path"
+mkdir -p "$T/kind/folder" && cd "$T/kind" && mkfifo pipe && echo 'echo hi' > ok.sh && ln -s ok.sh link.sh
+for c in rsync-excludes env-eval; do
+  for a in folder pipe; do o="$(bash "$P/checks/$c.sh" ok.sh $a)"; r=$?
+    [ $r = 1 ] && [ "$o" = "$(printf 'FAIL  %-15s %s' $c "'$a' is not a regular file; not scanned")" ] && ok "$c: a $a given as a file is a FAIL with its name" || bad "$c $a (rc=$r)" "$o"; done
+  expect_rc 0 "$c: a link to a file is a file" bash "$P/checks/$c.sh" link.sh
+done
+for c in rsync-excludes env-eval git-sha remote-creds; do
+  o="$(bash "$P/checks/$c.sh" --dir ok.sh 2>&1)"; r=$?
+  [ $r = 1 ] && printf '%s' "$o" | grep -q "^FAIL.*'ok.sh' is not a folder" && ok "$c: a file given as a folder is a FAIL with its name" || bad "$c --dir ok.sh (rc=$r)" "$o"
+done
+echo "a project path that is a symlink"
+mkdir -p "$T/pl" && cd "$T/pl" && risky real/in && mkdir -p real/node_modules && ln -s real current
+for a in current current/; do r="$(three $a in/)"
+  [ "$r" = "111 named" ] && ok "plain: all three scans read the project behind $a" || bad "plain: linked project path $a ($r)"; done
+[ "$(left current)" = "Not looked at: node_modules/" ] && ok "plain: left-out folders behind a linked project path are named" || bad "plain: left-out line behind a link" "$(left current)"
+git -C real init -q; r="$(three current in/)"; [ "$r" = "111 named" ] && ok "git: all three scans read the project behind a link" || bad "git: linked project path ($r)"
 cd "$R"
 
 echo "lint"

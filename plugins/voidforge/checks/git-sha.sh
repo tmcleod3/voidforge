@@ -5,8 +5,7 @@
 [ "${1:-}" = "--dir" ] && shift
 d="${1:-.}"; [ "$d" = / ] || d="${d%/}"
 case "$d" in -*) d="./$d" ;; esac   # a dir named -x is not an option
-vf_named git-sha "$d" || exit 1
-[ -d "$d" ] || { vf_skip git-sha "no dir $d"; exit 2; }
+vf_named git-sha "$d" folder || exit 1
 export LC_ALL=C   # bytes: no locale rejects a line or a name
 pat='refs/heads/|\.git/HEAD'
 w="$(mktemp -d "${TMPDIR:-/tmp}/vf-gitsha.XXXXXX")" || { vf_fail git-sha "no temp dir; nothing scanned"; exit 1; }
@@ -29,9 +28,9 @@ if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     [ -f "$d/$u" ] || vf_blocked "$d/$u" || continue
     { [ ! -r "$d/$u" ] || grep -qE -- "$pat" "$d/$u"; } && printf '%s\0' "$u"
   done < "$w/u" >> "$w/l"
-else
+else   # "$d/": BSD grep does not follow a symlink that is named without the slash
   grep -rlE --null -D skip --exclude-dir=node_modules --exclude-dir=.git --exclude='*.md' --exclude='*.yml' \
-    --exclude='*.yaml' --exclude-dir=.github -e "$pat" -- "$d" > "$w/g" 2> "$w/e"; rc=$?
+    --exclude='*.yaml' --exclude-dir=.github -e "$pat" -- "$d/" > "$w/g" 2> "$w/e"; rc=$?
   [ $rc -le 1 ] || { vf_fail git-sha "some files under $(vf_clean "$d") could not be read: $(head -1 "$w/e")"; bad=1; }
   while IFS= read -r -d '' f; do printf '%s\0' "${f#"$d"/}"; done < "$w/g" > "$w/l"
 fi

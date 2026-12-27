@@ -4,7 +4,7 @@
 . "$(dirname "$0")/lib.sh"
 [ "${1:-}" = "--dir" ] && shift
 d="${1:-.}"
-vf_named remote-creds "$d" || exit 1
+vf_named remote-creds "$d" folder || exit 1
 git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { vf_skip remote-creds "$d is not a git repo"; exit 2; }
 hits="$(git -C "$d" config --get-regexp '^remote\..*\.(url|pushurl)$' 2>/dev/null | grep -E '://[^/@[:space:]]+:[^/@[:space:]]+@|://[^/@:[:space:]]{20,}@' || true)"
 if [ -n "$hits" ]; then
