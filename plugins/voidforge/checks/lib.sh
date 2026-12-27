@@ -39,11 +39,31 @@ vf_scripts() (
   fi
 )
 
-# vf_unlisted <check> <stderr file> — a FAIL line for each folder that git or find could not open and for each
-# error; true if there was one. Git's other warnings (an unreadable ~/.config/git, say) are harmless.
+# vf_all_ignored <dir> <git's warning> — true if the warning is about a folder it could not open and git's rules
+# ignore all that can be in it ("pgdata/*"; "pgdata/" needs no such care, git then never opens the folder).
+# Sets VF_DIR to its name as seen from <dir>; git's warning has it from the top of the repo. Any doubt is
+# false: a rule for some names only, a rule from outside a .gitignore, or a "!" rule that comes later or lies
+# nearer to the folder and may take a file back.
+vf_all_ignored() {
+  local top pre l src n pat p g
+  case "$2" in "warning: could not open directory '"*"': "*) ;; *) return 1 ;; esac
+  VF_DIR="${2#*"'"}"; VF_DIR="${VF_DIR%"': "*}"
+  top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" && pre="$(git -C "$1" rev-parse --show-prefix)" || return 1
+  p="${VF_DIR%/}"; VF_DIR="${VF_DIR#"$pre"}"
+  l="$(git -C "$top" check-ignore -v -- "$p/vf-probe" 2>/dev/null)" || return 1   # file:line:rule<TAB>path
+  src="${l%%:*}"; l="${l#*:}"; n="${l%%:*}"; pat="${l#*:}"; pat="${pat%%$'\t'*}"
+  case "$pat" in '!'*) return 1 ;; '*'|'**'|*'/*'|*'/**') ;; *) return 1 ;; esac
+  while case "$p" in */*) p="${p%/*}"; g="$p/.gitignore" ;; *) p=""; g=.gitignore ;; esac; [ "$g" != "$src" ]; do
+    [ -n "$p" ] || return 1
+    [ ! -e "$top/$g" ] || { [ -r "$top/$g" ] && ! grep -q '^!' "$top/$g"; } || return 1
+  done
+  ! tail -n "+$((n+1))" "$top/$g" | grep -q '^!'
+}
+# vf_unlisted <check> <stderr file> [git dir] — a FAIL line for each folder that git or find could not open and for
+# each error; true if there was one. Git's other warnings (an unreadable ~/.config/git, say) are harmless.
 vf_unlisted() {
   local l found=1
-  while IFS= read -r l; do vf_fail "$1" "not everything was scanned: $(vf_clean "$l")"; found=0
+  while IFS= read -r l; do [ -n "${3:-}" ] && vf_all_ignored "$3" "$l" && continue; vf_fail "$1" "not everything was scanned: $(vf_clean "$l")"; found=0
   done < <(LC_ALL=C grep -E '^(error|fatal|find): |^warning: could not open directory' "$2")
   return $found
 }
@@ -55,7 +75,7 @@ vf_list() {
   w="$(mktemp -d "${TMPDIR:-/tmp}/vf-list.XXXXXX")" || { vf_fail "$1" "no temp dir; nothing scanned"; return 1; }
   vf_scripts "$2" > "$w/l" 2> "$w/e"; rc=$?
   while IFS= read -r -d '' f; do files+=("$f"); done < "$w/l"
-  if vf_unlisted "$1" "$w/e"; then rc=1
+  if vf_unlisted "$1" "$w/e" "$2"; then rc=1
   elif [ $rc -ne 0 ]; then vf_fail "$1" "listing the files failed (exit $rc); not everything was scanned"; fi
   rm -rf "$w"
   [ $rc -eq 0 ]
@@ -98,6 +118,8 @@ vf_left_names() (
     { git -C "$d" ls-files -z --others --ignored --exclude-standard --directory
       git -C "$d" ls-files -z --others --exclude-standard
     } | while IFS= read -r -d '' f; do case "$f" in */) printf '%s\0' "$f" ;; esac; done
+    git -C "$d" ls-files --others --exclude-standard 2>&1 >/dev/null | while IFS= read -r l; do
+      vf_all_ignored "$d" "$l" && printf '%s\0' "$VF_DIR"; done
     git -C "$d" ls-files -z --stage | while IFS= read -r -d '' f; do
       case "$f" in 160000\ *) printf '%s/\0' "${f#*$'\t'}" ;; esac; done
   else

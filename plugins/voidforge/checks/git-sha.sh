@@ -23,7 +23,7 @@ if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   fi
   git -C "$d" ls-files -z --others --exclude-standard -- "${ex[@]}" > "$w/u" 2> "$w/e" ||
     { vf_fail git-sha "git ls-files failed; untracked files not scanned: $(head -1 "$w/e")"; exit 1; }
-  vf_unlisted git-sha "$w/e" && bad=1   # git exits 0 when it cannot open a folder
+  vf_unlisted git-sha "$w/e" "$d" && bad=1   # git exits 0 when it cannot open a folder
   git -C "$d" ls-files -z --stage -- "${ex[@]}" | while IFS= read -r -d '' u; do   # git grep passes over symlinks
     case "$u" in 120000\ *) printf '%s\0' "${u#*$'\t'}" ;; esac; done >> "$w/u"
 else   # "$d/": BSD grep does not follow a symlink that is named without the slash

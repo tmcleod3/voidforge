@@ -548,6 +548,27 @@ chmod 000 b/.git; if [ -r b/.git ]; then ok "unreadable .git (skipped: running a
 mv b/.git/HEAD h && broken "a .git without HEAD" "not a git repository"; mv h b/.git/HEAD
 expect_rc 0 "remote-creds: the repaired repo passes" bash "$P/checks/remote-creds.sh" b/s
 mkdir -p n/.git; expect_rc 2 "remote-creds: a plain folder, even with an empty .git, is still a skip" bash "$P/checks/remote-creds.sh" n
+echo "an unreadable folder whose whole content git ignores"
+mkdir -p "$T/ai" && cd "$T/ai" && git init -q && mkdir -p pg/in sub/pg && echo 'echo hi' > ok.sh && : > pg/f && : > sub/pg/f && chmod 000 pg
+if [ -x pg ]; then ok "ignored content (skipped: running as root)"; else
+  row() { # row <want: exit codes> <name> <root .gitignore> [sub/.gitignore]
+    local r l; printf "$3" > .gitignore; rm -f sub/.gitignore; [ -z "${4:-}" ] || printf "$4" > sub/.gitignore
+    r="$(three . pg)"; l="$(left .)"
+    case "$1$l" in 000*pg/*|111*) [ "${r%% *}" = "$1" ] && ok "$2" || bad "$2 ($r)" "$l" ;; *) bad "$2: not named ($r)" "$l" ;; esac; }
+  row 000 "pg/* : not a FAIL, named under Not looked at" 'pg/*\n'
+  row 000 "a ! rule above pg/* does not matter" '!keep.sh\npg/*\n'
+  row 000 "pg/** is read the same way" '/pg/**\n'
+  row 111 "a ! rule below pg/* may take a file back: FAIL" 'pg/*\n!pg/keep.sh\n'
+  row 111 "a rule for some names only: FAIL" 'pg/*.log\npg/v*\n'
+  row 111 "no rule: FAIL" '*.log\n'
+  chmod 700 pg; rm -r pg; chmod 000 sub/pg
+  row 000 "sub/pg/* from the root file" 'sub/pg/*\n'
+  row 000 "pg/* from the nearer file" '*.log\n' 'pg/*\n'
+  row 111 "a ! rule in a nearer .gitignore: FAIL" 'sub/pg/*\n' '!pg/keep.sh\n'
+  printf 'sub/pg/*\n' > .gitignore; rm -f sub/.gitignore; [ "$(left sub)" = "Not looked at: pg/" ] && expect_rc 0 "a scan started in a subfolder decides the same" bash "$P/bin/vf-check" static sub || bad "scan of a subfolder" "$(left sub)"
+  chmod 700 sub/pg; : > sub/pg/deploy.sh; git add -f sub/pg/deploy.sh; chmod 000 sub/pg
+  expect_rc 1 "a tracked file in such a folder is still a FAIL" bash "$P/checks/rsync-excludes.sh" --dir .
+fi; chmod -R u+rwx .
 cd "$R"
 
 echo "lint"
