@@ -46,4 +46,5 @@ while IFS= read -r -d '' rel; do
   vf_fired VF-10 git-sha "$rel"; bad=1
 done < "$w/l"
 [ $bad -eq 0 ] && vf_pass git-sha "no fragile git ref reads"
+vf_left_out "$d"
 exit $bad

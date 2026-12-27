@@ -3,13 +3,13 @@
 # usage: rsync-excludes.sh [--dir DIR | FILE…]
 #   VF_RSYNC_REQUIRE="public/uploads data" also demands those paths appear in the excludes.
 . "$(dirname "$0")/lib.sh"
-files=(); bad=0
+files=(); bad=0; dir=""
 if [ "${1:-}" = "--dir" ]; then
-  vf_list rsync-excludes "${2:-.}" || bad=1
+  dir="${2:-.}"; vf_list rsync-excludes "$dir" || bad=1
 else
   for f in "$@"; do if vf_named rsync-excludes "$f"; then files+=("$f"); else bad=1; fi; done
 fi
-[ ${#files[@]} -gt 0 ] || [ $bad = 1 ] || { vf_skip rsync-excludes "no files to scan"; exit 2; }
+[ ${#files[@]} -gt 0 ] || [ $bad = 1 ] || { vf_skip rsync-excludes "no files to scan"; vf_left_out "$dir"; exit 2; }
 seen=0
 for f in "${files[@]}"; do
   [ -f "$f" ] || vf_blocked "$f" || continue
@@ -33,4 +33,5 @@ for f in "${files[@]}"; do
   done < <(vf_join_lines "$f")
 done
 [ $bad -eq 0 ] && vf_pass rsync-excludes "$seen rsync --delete call(s), all with excludes"
+vf_left_out "$dir"
 exit $bad

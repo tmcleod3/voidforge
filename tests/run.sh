@@ -472,6 +472,31 @@ for c in rsync-excludes env-eval git-sha remote-creds; do
 done
 expect_rc 1 "static fails on a folder that does not exist" bash "$P/bin/vf-check" static no/dir
 expect_rc 0 "static still passes an existing plain folder" bash "$P/bin/vf-check" static .
+echo "folders left out"
+left() { bash "$P/bin/vf-check" static "$1" 2>/dev/null | grep '^Not looked at'; }   # static prints it once, not per check
+W="$T/left"; mkdir -p "$W" && cd "$W" && git init -q g && cd g && git config user.email t@t && git config user.name t
+echo 'echo hi' > ok.sh && git add ok.sh && git commit -qm a
+[ -z "$(left .)" ] && ok "nothing left out: no extra line" || bad "extra line without a left-out folder" "$(left .)"
+printf 'node_modules/\ncache/\n*.log\n' > .gitignore && mkdir -p web/node_modules/x cache/in && : > web/node_modules/x/i.js && : > cache/in/f && : > a.log
+git init -q nested && echo 'echo hi' > nested/a.sh
+o="$(left .)"; [ "$o" = "Not looked at: cache/, nested/, web/node_modules/" ] && ok "git: ignored folders and a nested repo are named, once" || bad "git: left-out folders" "$o"
+for c in rsync-excludes env-eval git-sha; do
+  o="$(bash "$P/checks/$c.sh" --dir . 2>/dev/null)"; r=$?
+  [ $r = 0 ] && [ "$(printf '%s\n' "$o" | sed -n 1p | cut -c1-4)" = PASS ] && [ "$(printf '%s\n' "$o" | sed -n '2,$p')" = "Not looked at: cache/, nested/, web/node_modules/" ] && ok "$c alone: the line follows the result, exit code 0" || bad "$c alone: left-out line (rc=$r)" "$o"
+done
+o="$(bash "$P/checks/env-eval.sh" ok.sh)"; case "$o" in *"Not looked"*) bad "the line shows for a single named file" "$o" ;; *) ok "a single named file gets no such line" ;; esac
+chmod 000 cache; o="$(left .)"; chmod 700 cache
+[ "$o" = "Not looked at: cache/, nested/, web/node_modules/" ] && ok "git: an unreadable ignored folder is named too" || bad "git: unreadable ignored folder" "$o"
+o="$(left cache/in)"; [ "$o" = "Not looked at: ./" ] && ok "git: a scan started inside an ignored folder says so" || bad "git: inside an ignored folder" "$o"
+git init -q sub && (cd sub && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m s) && git add sub 2>/dev/null
+mkdir -p "cache/node_modules" "z/$(printf 'q\nPASS\033[2K')/cache"
+o="$(left . | cat -v)"; [ "$o" = "Not looked at: cache/, nested/, sub/ and 2 more" ] && ok "git: a submodule is named; more than three folders end in a count" || bad "git: submodule or count" "$o"
+o="$(left z)"; [ "$o" = "Not looked at: q?PASS?[2K/cache/" ] && ok "git: control characters in a left-out name are cleaned" || bad "git: left-out name cleaning" "$o"
+cd "$W" && mkdir -p p/node_modules/a/node_modules p/s/node_modules && echo 'echo hi' > p/ok.sh && chmod 000 p/s/node_modules
+o="$(left p/)"; r="$(bash "$P/bin/vf-check" static p >/dev/null 2>&1; echo $?)"; chmod 700 p/s/node_modules
+[ "$o" = "Not looked at: node_modules/, s/node_modules/" ] && [ $r = 0 ] && ok "plain: node_modules is named, also when unreadable, exit code 0" || bad "plain: left-out folders (rc=$r)" "$o"
+printf '%s' "$RS" > p/deploy.sh; bash "$P/bin/vf-check" static p > out 2>/dev/null; r=$?
+[ $r = 1 ] && [ "$(tail -1 out)" = "Not looked at: node_modules/, s/node_modules/" ] && ok "a FAIL keeps exit code 1; the line comes last" || bad "left-out line after a FAIL (rc=$r)" "$(cat out)"
 cd "$R"
 
 echo "lint"

@@ -77,6 +77,40 @@ vf_named() {
   return 1
 }
 
+# vf_left_names <dir> — NUL-separated folders that the scans leave out on purpose. In git: ignored folders,
+# nested repos (listed as "name/") and submodules; outside git: node_modules.
+vf_left_names() (
+  d="$1"; [ "$d" = / ] || d="${d%/}"; export LC_ALL=C
+  case "$d" in -*) d="./$d" ;; esac
+  if git -C "$d" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    if git -C "$d" check-ignore -q .; then printf './\0'; exit; fi   # all of <dir> is ignored
+    { git -C "$d" ls-files -z --others --ignored --exclude-standard --directory
+      git -C "$d" ls-files -z --others --exclude-standard
+    } | while IFS= read -r -d '' f; do case "$f" in */) printf '%s\0' "$f" ;; esac; done
+    git -C "$d" ls-files -z --stage | while IFS= read -r -d '' f; do
+      case "$f" in 160000\ *) printf '%s/\0' "${f#*$'\t'}" ;; esac; done
+  else
+    find "$d" -name .git -prune -o -type d -name node_modules -prune -print0 |
+      while IFS= read -r -d '' f; do [ "$f" = "$d" ] && f=.; printf '%s/\0' "${f#"$d"/}"; done
+  fi
+) 2>/dev/null
+# vf_left_out <dir> — after a result: one line with up to three of those folders and a count, or nothing.
+# It never changes the exit code. `vf-check static` sets VF_LEFT_LATER and prints it once at the end.
+vf_left_out() {
+  local f prev="" n=0 self=0 out=""
+  [ -z "${VF_LEFT_LATER:-}" ] && [ -d "$1" ] || return 0
+  while IFS= read -r -d '' f || [ -n "$prev" ]; do
+    [ "$f" = ./ ] && { self=1; continue; }
+    if [ -n "$prev" ]; then case "$f" in "$prev"*) ;;   # sorted: git also lists the parent of an ignored folder
+      *) n=$((n+1)); [ $n -gt 3 ] || out="$out${out:+, }$(vf_clean "$prev")" ;; esac; fi
+    prev="$f"
+  done < <(vf_left_names "$1" | LC_ALL=C sort -zu)
+  [ $n -eq 0 ] && [ $self = 1 ] && { out=./; n=1; }
+  [ $n -gt 3 ] && out="$out and $((n-3)) more"
+  [ $n -eq 0 ] || printf 'Not looked at: %s\n' "$out"
+  return 0
+}
+
 # vf_join_lines <file> — print logical lines (backslash continuations joined) as "lineno:text".
 vf_join_lines() {
   awk '{ if (buf == "") start = NR; line = $0

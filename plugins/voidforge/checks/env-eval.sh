@@ -2,13 +2,13 @@
 # about: VF-07 — no eval/xargs-style .env loading that mangles '$' in secrets
 # usage: env-eval.sh [--dir DIR | FILE…]
 . "$(dirname "$0")/lib.sh"
-files=(); bad=0
+files=(); bad=0; dir=""
 if [ "${1:-}" = "--dir" ]; then
-  vf_list env-eval "${2:-.}" || bad=1
+  dir="${2:-.}"; vf_list env-eval "$dir" || bad=1
 else
   for f in "$@"; do if vf_named env-eval "$f"; then files+=("$f"); else bad=1; fi; done
 fi
-[ ${#files[@]} -gt 0 ] || [ $bad = 1 ] || { vf_skip env-eval "no files to scan"; exit 2; }
+[ ${#files[@]} -gt 0 ] || [ $bad = 1 ] || { vf_skip env-eval "no files to scan"; vf_left_out "$dir"; exit 2; }
 pat='eval[[:space:]]+"?export|eval[^#]*\.env|export[[:space:]]+\$\((cat|grep|sed)[^)]*\.env|xargs[^|]*<[[:space:]]*[^[:space:]]*\.env|\.env[^|]*\|[[:space:]]*xargs'
 for f in "${files[@]}"; do
   [ -f "$f" ] || vf_blocked "$f" || continue
@@ -23,4 +23,5 @@ for f in "${files[@]}"; do
   bad=1
 done
 [ $bad -eq 0 ] && vf_pass env-eval "no eval-style .env loading"
+vf_left_out "$dir"
 exit $bad
