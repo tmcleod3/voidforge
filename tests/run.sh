@@ -108,16 +108,31 @@ cp "$P"/rules/*.md "$T/fl/rules/"
 [ "$(lost redirect cloudflare | grep -c '^### VF-16 ')" = 1 ] && ok "find.sh finds it again once the lessons are back" || bad "find.sh after the lessons are back"
 if [ "$(id -u)" != 0 ]; then
   chmod 000 "$T/fl/rules/deploy.md"
-  says 2 "cannot read deploy.md" "find.sh names a lessons file it cannot read" zzqqxx
-  says 0 "cannot read deploy.md" "find.sh shows a match and still names the unread file" bypassrls
+  says 2 "rules/deploy.md" "find.sh names a lessons file it cannot read" zzqqxx
+  says 0 "rules/deploy.md" "find.sh shows a match and still names the unread file" bypassrls
   chmod 600 "$T/fl/rules/deploy.md"
   mkdir -p "$T/fl-closed" && printf '### P-1 · zzqqxx\n' > "$T/fl-closed/voidforge-personal-a.md" && chmod 000 "$T/fl-closed"
   rules="$T/fl-closed" says 2 "personal lessons: cannot open" "find.sh names a personal folder it cannot open" zzqqxx
   chmod 700 "$T/fl-closed"
   mkdir -p "$T/fl-home/.claude/rules" && chmod 000 "$T/fl-home/.claude/rules"
   says 2 "project lessons: cannot open" "find.sh names a project folder it cannot open" zzqqxx
-  chmod 700 "$T/fl-home/.claude/rules"
+  chmod 700 "$T/fl-home/.claude/rules"; chmod 000 "$T/fl-home/.claude"
+  says 2 "project lessons: cannot open" "find.sh names a project folder below a locked one" zzqqxx
+  chmod 700 "$T/fl-home/.claude"
 fi
+mkdir -p "$T/fl-home/.claude/rules"; r="$T/fl-home/.claude/rules"
+ln -s "$T/fl-nowhere.md" "$r/a.md"
+says 2 "cannot read .claude/rules/a.md" "find.sh names a lessons link that leads nowhere" zzqqxx
+rm "$r/a.md"; ln -s "$T/fl-nowhere" "$T/fl-link"
+rules="$T/fl-link" says 2 "personal lessons: cannot open" "find.sh names a personal folder link that leads nowhere" zzqqxx
+rules="$T/fl-none/deeper" says 0 "No lesson matches" "find.sh: no personal folder at all is no fault" zzqqxx
+printf '### P-2 · first caf\351\n- text\n\n### P-3 · later zzqqyy\n' > "$r/latin.md"
+for l in C en_US.UTF-8; do LC_ALL=$l says 0 "P-3" "find.sh reads past a byte that is no UTF-8 ($l)" zzqqyy; done
+rm "$r/latin.md"
+mkdir -p "$T/fl sp/a b" "$T/fl sp/rules" && cp -R "$T/fl/." "$T/fl sp/a b/" && printf '### P-4 · zzqqss\n' > "$T/fl sp/rules/voidforge-personal-a.md"
+out="$(cd "$T/fl-home" && CLAUDE_RULES_DIR="$T/fl sp/rules" bash "$T/fl sp/a b/skills/lessons/find.sh" redirect cloudflare 2>&1)"
+printf '%s' "$out" | grep -q '^### VF-16 ' && ! printf '%s' "$out" | grep -q 'NOT SEARCHED' && ok "find.sh works below a folder with a space" || bad "find.sh below a folder with a space" "$out"
+rules="$T/fl sp/rules" says 0 "P-4" "find.sh reads a personal folder with a space in its path" zzqqss
 
 echo "debrief"
 D="$P/skills/debrief/debrief.sh"

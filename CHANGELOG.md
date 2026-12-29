@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### The lesson finder says when it could not look
 
-- **Fixed**: `/voidforge:lessons` answered "No lesson matches" when the shipped lessons were gone, moved or unreadable, the same words as for a term nobody wrote about. It now names what it did not search and exits 2 if nothing matched; a real miss still exits 0.
+- **Fixed**: `/voidforge:lessons` answered "No lesson matches" when the shipped lessons were gone, moved or unreadable, the same words as for a term nobody wrote about. It now names what it did not search and exits 2 if nothing matched; a real miss still exits 0. It also reads folders with a space in their path and goes on after a byte that is no UTF-8.
 
 ### Checks do not pass over folders they cannot read
 
