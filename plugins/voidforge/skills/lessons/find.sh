@@ -10,7 +10,7 @@ miss() { missed="$missed
 gone() { # gone PATH: true only if it is surely not there, not merely out of reach
   local p="$1"
   while [ ! -e "$p" ]; do
-    [ ! -L "$p" ] || return 1
+    [ ! -L "$p" ] && [ "$p" != . ] || return 1    # "." out of reach: the start folder itself is locked
     p="$(dirname "$p")"
   done
   [ "$p" != "$1" ] && { [ ! -d "$p" ] || [ -x "$p" ]; }; }
@@ -36,7 +36,7 @@ look() { # look LABEL FOLDER [PREFIX]
     found=1
     printf '── %s: %s\n%s\n\n' "$label" "$(basename "$f")" "$out"
   done; }
-terms="$*"; corpus="$here/../../rules"
+terms="$(printf '%s ' "$@" | tr '\n' ' ')"; terms="${terms% }"; corpus="$here/../../rules"
 look project .claude/rules
 look personal "${CLAUDE_RULES_DIR:-$HOME/.claude/rules}" voidforge-personal-
 if gone "$corpus" || { [ -r "$corpus" ] && [ -x "$corpus" ] && ! ls "$corpus" | grep -q '\.md$'; }; then miss shipped "none in $corpus"
@@ -48,6 +48,6 @@ if [ $found -eq 0 ]; then
 else
   home="${VF_HOME:-$HOME/.voidforge}"
   mkdir -p "$home" 2>/dev/null && printf '%s\tskill\tlessons\tfind\t%s\t%s\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(pwd)" "$*" >> "$home/fired.log" 2>/dev/null
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(pwd)" "$terms" >> "$home/fired.log" 2>/dev/null
 fi
 exit 0

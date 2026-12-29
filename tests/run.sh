@@ -119,7 +119,12 @@ if [ "$(id -u)" != 0 ]; then
   chmod 700 "$T/fl-home/.claude/rules"; chmod 000 "$T/fl-home/.claude"
   says 2 "project lessons: cannot open" "find.sh names a project folder below a locked one" zzqqxx
   chmod 700 "$T/fl-home/.claude"
+  mkdir -p "$T/fl-shut"
+  out="$(cd "$T/fl-shut" && chmod 000 . && CLAUDE_RULES_DIR="$T/fl-none" perl -e 'alarm 10; exec @ARGV' bash "$T/fl/skills/lessons/find.sh" zzqqxx 2>&1)"; rc=$?; chmod 700 "$T/fl-shut"
+  [ "$rc" = 2 ] && printf '%s' "$out" | grep -q 'project lessons: cannot open' && ok "find.sh ends in a start folder it cannot open" || bad "find.sh in a locked start folder (rc=$rc)" "$out"
 fi
+says 0 "### VF-16 " "find.sh takes a line break between terms as a space" "redirect
+cloudflare"
 mkdir -p "$T/fl-home/.claude/rules"; r="$T/fl-home/.claude/rules"
 ln -s "$T/fl-nowhere.md" "$r/a.md"
 says 2 "cannot read .claude/rules/a.md" "find.sh names a lessons link that leads nowhere" zzqqxx
