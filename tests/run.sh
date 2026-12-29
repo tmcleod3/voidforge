@@ -95,6 +95,29 @@ cd "$T/p1"
 out="$(bash "$P/skills/lessons/find.sh" redirect cloudflare)"
 printf '%s' "$out" | grep -q "VF-16" && ok "find.sh finds VF-16 by symptom" || bad "find.sh missed VF-16" "$out"
 printf '%s' "$(bash "$P/skills/lessons/find.sh" zzqqxx)" | grep -q "No lesson" && ok "find.sh reports no match" || bad "find.sh no-match"
+expect_rc 0 "find.sh: a made-up word is a clean miss" bash "$P/skills/lessons/find.sh" zzqqxx
+mkdir -p "$T/fl/skills/lessons" "$T/fl-home" && cp "$P/skills/lessons/find.sh" "$T/fl/skills/lessons/"
+lost() { (cd "$T/fl-home" && CLAUDE_RULES_DIR="${rules:-$T/fl-none}" bash "$T/fl/skills/lessons/find.sh" "$@" 2>&1); }
+says() { # says <want rc> <text> <name> <term…>
+  local want="$1" text="$2" name="$3"; shift 3; local out; out="$(lost "$@")"; local rc=$?
+  [ "$rc" = "$want" ] && printf '%s' "$out" | grep -qF -- "$text" && ok "$name" || bad "$name (rc=$rc want $want)" "$out"; }
+says 2 "shipped lessons: none in" "find.sh: lessons moved away is not a clean miss" redirect
+mkdir -p "$T/fl/rules"
+says 2 "shipped lessons: none in" "find.sh: an empty lessons folder is not a clean miss" redirect
+cp "$P"/rules/*.md "$T/fl/rules/"
+[ "$(lost redirect cloudflare | grep -c '^### VF-16 ')" = 1 ] && ok "find.sh finds it again once the lessons are back" || bad "find.sh after the lessons are back"
+if [ "$(id -u)" != 0 ]; then
+  chmod 000 "$T/fl/rules/deploy.md"
+  says 2 "cannot read deploy.md" "find.sh names a lessons file it cannot read" zzqqxx
+  says 0 "cannot read deploy.md" "find.sh shows a match and still names the unread file" bypassrls
+  chmod 600 "$T/fl/rules/deploy.md"
+  mkdir -p "$T/fl-closed" && printf '### P-1 · zzqqxx\n' > "$T/fl-closed/voidforge-personal-a.md" && chmod 000 "$T/fl-closed"
+  rules="$T/fl-closed" says 2 "personal lessons: cannot open" "find.sh names a personal folder it cannot open" zzqqxx
+  chmod 700 "$T/fl-closed"
+  mkdir -p "$T/fl-home/.claude/rules" && chmod 000 "$T/fl-home/.claude/rules"
+  says 2 "project lessons: cannot open" "find.sh names a project folder it cannot open" zzqqxx
+  chmod 700 "$T/fl-home/.claude/rules"
+fi
 
 echo "debrief"
 D="$P/skills/debrief/debrief.sh"

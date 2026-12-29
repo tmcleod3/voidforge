@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Fixed**: the example in VF-04 piped `find` into `head`, which hid a failed `find`; it now stops on that.
 - The corpus stays at its cap of 60 lessons; these notes change no hook, check or always-on text.
 
+### The lesson finder says when it could not look
+
+- **Fixed**: `/voidforge:lessons` answered "No lesson matches" when the shipped lessons were gone, moved or unreadable, the same words as for a term nobody wrote about. It now names what it did not search and exits 2 if nothing matched; a real miss still exits 0.
+
 ### Checks do not pass over folders they cannot read
 
 - **Fixed**: `vf-check static`, `rsync-excludes --dir` and `env-eval --dir` printed PASS when the project had a folder they could not open; in a git project `git-sha` did too, for untracked folders. Git and `find` report such a folder only on stderr, or (macOS `find`, a folder that can be listed but not entered) not at all. Each scan now prints a FAIL line that names the folder. A folder that git ignores and `node_modules` are still left out on purpose.
