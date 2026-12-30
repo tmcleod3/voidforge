@@ -11,7 +11,7 @@ Use `VM="${CLAUDE_SKILL_DIR}/../../bin/vf-mission"`; run it as `bash "$VM" …`.
 
 ## Plan (no `.voidforge/campaign/missions.md` yet, or `plan`)
 
-1. Read `.voidforge/campaign/PRD.md`. If it is missing, stop and suggest `/voidforge-campaign:prd`. Read the repo's current state.
+1. Make sure git ignores these files in `.voidforge/campaign/`: `ledger.jsonl`, `active`, `stop-blocks` and `last-run-*.log`, because they change with every run and committing them would make each result old at once, and `approved`, because a `git revert` could bring back an older, weaker approval unseen. Ignore `.voidforge/ux/` and `.voidforge/review/` too. If one is tracked already, `git rm --cached` it. So results and approvals belong to this working copy: a fresh clone is approved and run again. Read `.voidforge/campaign/PRD.md`. If it is missing, stop and suggest `/voidforge-campaign:prd`. Read the repo's current state.
 2. Write `.voidforge/campaign/missions.md`, with one section per mission:
 
    ````
@@ -27,7 +27,7 @@ Use `VM="${CLAUDE_SKILL_DIR}/../../bin/vf-mission"`; run it as `bash "$VM" …`.
    ````
 
    Rules for planning:
-   - Each `done_when` line is a shell command that exits 0 only when the thing really works, and is runnable from the repo root without a human. Prefer tests and requests over `grep`, and never write a check that cannot fail (VF-38).
+   - Each `done_when` line is a shell command that exits 0 only when the thing really works, and is runnable from the repo root without a human. Prefer tests and requests over `grep`, and never write a check that cannot fail (VF-38). A check must not change tracked files, nor depend on files that another mission's check leaves behind.
    - Split clusters at plan time: anything spanning 4+ components or migration steps becomes M3a, M3b and so on.
    - Order missions by dependency, with the critical path first.
    - Every `[R<n>]` appears in some mission's `covers:` line. Run `bash "$VM" claims` and confirm there is no `UNMAPPED`.
@@ -35,7 +35,10 @@ Use `VM="${CLAUDE_SKILL_DIR}/../../bin/vf-mission"`; run it as `bash "$VM" …`.
 
 ## Run (default, or `M<n>`)
 
-Loop until `bash "$VM" next` prints `ALL-DONE`:
+Loop until `bash "$VM" next` prints `ALL-DONE`. If it prints `VERIFY`, no mission is open, but some passed at an earlier commit. Start what their checks need (a server, a database), then run `bash "$VM" verify`: it runs those checks again on the current commit and reopens what no longer holds.
+- Only something missing on this machine: put it right and run `verify` again.
+- Undone by a later commit: repair it as in steps 1 to 3.
+- Reopened a second time because of another mission's work: the two exams contradict each other. Stop and ask the user which one should change.
 
 1. `bash "$VM" start <M>`. From now on the Stop hook re-runs the checks whenever you try to stop.
 2. Build the mission within its `scope:`. Follow the lessons that load as you touch files. No stubs: if something can't be finished, it is not in the commit.
@@ -47,7 +50,7 @@ Keep going between missions. Post one-line status updates ("M3 PASS @ abc123; st
 
 ## Finish
 
-Run `bash "$VM" claims` and show the table. The campaign is complete only when every requirement is `PASS`, or `BLOCKED` with the user's acknowledgement. Prose does not count. List the BLOCKED requirements plainly as not built.
+Run `bash "$VM" claims` and show the table. The campaign is complete only when every requirement is `PASS`, or `BLOCKED` with the user's acknowledgement, and no line below the table says that a mission passed only at an earlier commit. Prose does not count. List the BLOCKED requirements plainly as not built.
 
 ## Status (`status`)
 

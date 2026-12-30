@@ -95,6 +95,49 @@ cd "$T/p1"
 out="$(bash "$P/skills/lessons/find.sh" redirect cloudflare)"
 printf '%s' "$out" | grep -q "VF-16" && ok "find.sh finds VF-16 by symptom" || bad "find.sh missed VF-16" "$out"
 printf '%s' "$(bash "$P/skills/lessons/find.sh" zzqqxx)" | grep -q "No lesson" && ok "find.sh reports no match" || bad "find.sh no-match"
+expect_rc 0 "find.sh: a made-up word is a clean miss" bash "$P/skills/lessons/find.sh" zzqqxx
+mkdir -p "$T/fl/skills/lessons" "$T/fl-home" && cp "$P/skills/lessons/find.sh" "$T/fl/skills/lessons/"
+lost() { (cd "$T/fl-home" && CLAUDE_RULES_DIR="${rules:-$T/fl-none}" bash "$T/fl/skills/lessons/find.sh" "$@" 2>&1); }
+says() { # says <want rc> <text> <name> <term…>
+  local want="$1" text="$2" name="$3"; shift 3; local out; out="$(lost "$@")"; local rc=$?
+  [ "$rc" = "$want" ] && printf '%s' "$out" | grep -qF -- "$text" && ok "$name" || bad "$name (rc=$rc want $want)" "$out"; }
+says 2 "shipped lessons: none in" "find.sh: lessons moved away is not a clean miss" redirect
+mkdir -p "$T/fl/rules"
+says 2 "shipped lessons: none in" "find.sh: an empty lessons folder is not a clean miss" redirect
+cp "$P"/rules/*.md "$T/fl/rules/"
+[ "$(lost redirect cloudflare | grep -c '^### VF-16 ')" = 1 ] && ok "find.sh finds it again once the lessons are back" || bad "find.sh after the lessons are back"
+if [ "$(id -u)" != 0 ]; then
+  chmod 000 "$T/fl/rules/deploy.md"
+  says 2 "rules/deploy.md" "find.sh names a lessons file it cannot read" zzqqxx
+  says 0 "rules/deploy.md" "find.sh shows a match and still names the unread file" bypassrls
+  chmod 600 "$T/fl/rules/deploy.md"
+  mkdir -p "$T/fl-closed" && printf '### P-1 · zzqqxx\n' > "$T/fl-closed/voidforge-personal-a.md" && chmod 000 "$T/fl-closed"
+  rules="$T/fl-closed" says 2 "personal lessons: cannot open" "find.sh names a personal folder it cannot open" zzqqxx
+  chmod 700 "$T/fl-closed"
+  mkdir -p "$T/fl-home/.claude/rules" && chmod 000 "$T/fl-home/.claude/rules"
+  says 2 "project lessons: cannot open" "find.sh names a project folder it cannot open" zzqqxx
+  chmod 700 "$T/fl-home/.claude/rules"; chmod 000 "$T/fl-home/.claude"
+  says 2 "project lessons: cannot open" "find.sh names a project folder below a locked one" zzqqxx
+  chmod 700 "$T/fl-home/.claude"
+  mkdir -p "$T/fl-shut"
+  out="$(cd "$T/fl-shut" && chmod 000 . && CLAUDE_RULES_DIR="$T/fl-none" perl -e 'alarm 10; exec @ARGV' bash "$T/fl/skills/lessons/find.sh" zzqqxx 2>&1)"; rc=$?; chmod 700 "$T/fl-shut"
+  [ "$rc" = 2 ] && printf '%s' "$out" | grep -q 'project lessons: cannot open' && ok "find.sh ends in a start folder it cannot open" || bad "find.sh in a locked start folder (rc=$rc)" "$out"
+fi
+says 0 "### VF-16 " "find.sh takes a line break between terms as a space" "redirect
+cloudflare"
+mkdir -p "$T/fl-home/.claude/rules"; r="$T/fl-home/.claude/rules"
+ln -s "$T/fl-nowhere.md" "$r/a.md"
+says 2 "cannot read .claude/rules/a.md" "find.sh names a lessons link that leads nowhere" zzqqxx
+rm "$r/a.md"; ln -s "$T/fl-nowhere" "$T/fl-link"
+rules="$T/fl-link" says 2 "personal lessons: cannot open" "find.sh names a personal folder link that leads nowhere" zzqqxx
+rules="$T/fl-none/deeper" says 0 "No lesson matches" "find.sh: no personal folder at all is no fault" zzqqxx
+printf '### P-2 · first caf\351\n- text\n\n### P-3 · later zzqqyy\n' > "$r/latin.md"
+for l in C en_US.UTF-8; do LC_ALL=$l says 0 "P-3" "find.sh reads past a byte that is no UTF-8 ($l)" zzqqyy; done
+rm "$r/latin.md"
+mkdir -p "$T/fl sp/a b" "$T/fl sp/rules" && cp -R "$T/fl/." "$T/fl sp/a b/" && printf '### P-4 · zzqqss\n' > "$T/fl sp/rules/voidforge-personal-a.md"
+out="$(cd "$T/fl-home" && CLAUDE_RULES_DIR="$T/fl sp/rules" bash "$T/fl sp/a b/skills/lessons/find.sh" redirect cloudflare 2>&1)"
+printf '%s' "$out" | grep -q '^### VF-16 ' && ! printf '%s' "$out" | grep -q 'NOT SEARCHED' && ok "find.sh works below a folder with a space" || bad "find.sh below a folder with a space" "$out"
+rules="$T/fl sp/rules" says 0 "P-4" "find.sh reads a personal folder with a space in its path" zzqqss
 
 echo "debrief"
 D="$P/skills/debrief/debrief.sh"
@@ -182,8 +225,60 @@ sed -i.bak 's/grep -q planet world/true/' .voidforge/campaign/missions.md && rm 
 expect_rc 1 "run refuses weakened done_when" bash "$VM" run M2
 sed -i.bak 's/^true$/grep -q planet world/' .voidforge/campaign/missions.md && rm .voidforge/campaign/missions.md.bak
 expect_rc 0 "M2 passes after restoring exam" bash "$VM" run M2
+[ "$(bash "$VM" next)" = VERIFY ] && ok "next asks to verify when M1 passed at an earlier commit" || bad "next before verify"
+out="$(bash "$VM" claims)"; printf '%s' "$out" | grep -q '^Passed at an earlier commit.*: M1\. Run' && ok "claims names the mission that passed earlier" || bad "claims earlier" "$out"
+expect_rc 0 "verify passes while both hold" bash "$VM" verify
 [ "$(bash "$VM" next)" = ALL-DONE ] && ok "next reports ALL-DONE" || bad "next"
+[ "$(bash "$VM" claims | grep -c '^Passed at')" = 0 ] && ok "claims has no such line after verify" || bad "claims after verify"
 out="$(bash "$VM" claims)"; printf '%s' "$out" | grep -Eq '^R1 .*PASS' && printf '%s' "$out" | grep -Eq '^R3 .*PASS' && ok "claims maps R1..R3" || bad "claims" "$out"
+git rm -q hello && git commit -qm "hello is gone"
+[ "$(bash "$VM" next)" = VERIFY ] && ok "a new commit asks to verify again" || bad "next after new commit"
+touch loose; expect_rc 2 "verify refuses a dirty tree" bash "$VM" verify; rm loose
+out="$(bash "$VM" verify)"; rc=$?; [ $rc = 1 ] && printf '%s' "$out" | grep -q '^M1 NO LONGER HOLDS 0/1' && printf '%s' "$out" | grep -q '^M2 still holds 2/2' && ok "verify names the mission a later commit undid" || bad "verify undone" "$out"
+[ "$(bash "$VM" next)" = M1 ] && ok "it is open again" || bad "next after failed verify"
+out="$(bash "$VM" claims)"; printf '%s' "$out" | grep -Eq '^R1 .*OPEN' && ok "claims shows it OPEN" || bad "claims after failed verify" "$out"
+git revert -n HEAD && git commit -qm "hello is back"
+expect_rc 0 "verify closes it again when it holds" bash "$VM" verify
+[ "$(bash "$VM" next)" = ALL-DONE ] && ok "ALL-DONE after the repair" || bad "next after repair"
+sed -i.bak 's/^test -f hello$/test -s hello/' .voidforge/campaign/missions.md && rm .voidforge/campaign/missions.md.bak
+{ echo "M1 $(bash "$VM" hash M1)"; echo "M2 $(bash "$VM" hash M2)"; } > .voidforge/campaign/approved   # test-only stand-in for a human
+[ "$(bash "$VM" next)" = M1 ] && ok "a changed exam, approved again, has to be passed again" || bad "next after new exam"
+echo hi > hello && git add -A && git commit -qm "hello has text"
+expect_rc 0 "M1 passes the new exam" bash "$VM" run M1
+sed -E 's/,"exam":"[^"]*"//' .voidforge/campaign/ledger.jsonl > "$T/old-ledger" && cp "$T/old-ledger" .voidforge/campaign/ledger.jsonl
+[ "$(bash "$VM" next)" = VERIFY ] && ok "a ledger from before keeps its PASS lines" || bad "old ledger"
+git commit -q --allow-empty -m "M2 may run here"
+expect_rc 0 "an old ledger can be verified" bash "$VM" verify
+sed -E 's/,"exam":"[^"]*"//' .voidforge/campaign/ledger.jsonl > "$T/old-ledger" && cp "$T/old-ledger" .voidforge/campaign/ledger.jsonl
+sed -i.bak 's/^test -f world$/test -f never-there/' .voidforge/campaign/missions.md && rm .voidforge/campaign/missions.md.bak
+[ "$(bash "$VM" next)" = VERIFY ] && ok "an old line at this commit does not count for a changed exam" || bad "F4: next with an old line"
+expect_rc 2 "verify refuses the exam nobody approved" bash "$VM" verify
+{ echo "M1 $(bash "$VM" hash M1)"; echo "M2 $(bash "$VM" hash M2)"; } > .voidforge/campaign/approved
+out="$(bash "$VM" verify)"; rc=$?; [ $rc = 1 ] && printf '%s' "$out" | grep -q '^M2 NO LONGER HOLDS 1/2' && ok "and runs it once approved" || bad "F4: verify with an old line" "$out"
+sed -i.bak 's/^test -f never-there$/test -f world/' .voidforge/campaign/missions.md && rm .voidforge/campaign/missions.md.bak
+{ echo "M1 $(bash "$VM" hash M1)"; echo "M2 $(bash "$VM" hash M2)"; } > .voidforge/campaign/approved
+out="$(bash "$VM" verify)"; printf '%s' "$out" | grep -Eq '^VERIFIED 2 missions @ [0-9a-f]+ \(1 run now, 1 seen at this commit before\)$' && ok "verify says what it ran and what it had seen" || bad "verify counts" "$out"
+cp .voidforge/campaign/missions.md "$T/missions.keep"
+git rm -q hello && git commit -qm "hello is gone again"
+sed -i.bak 's/^test -s hello$/true/' .voidforge/campaign/missions.md && rm .voidforge/campaign/missions.md.bak
+bash "$VM" verify >/dev/null; cp "$T/missions.keep" .voidforge/campaign/missions.md
+[ "$(bash "$VM" next)" = VERIFY ] && ok "a mission that verify left out is not ALL-DONE when its exam is back" || bad "F1: next after exam came back"
+git rm -q world && git commit -qm "both are gone"; bash "$VM" verify >/dev/null
+echo hi > hello; echo planet > world; git add -A && git commit -qm "one repair for both"
+expect_rc 0 "after one repair M1 passes" bash "$VM" run M1
+expect_rc 0 "and M2 passes at the same commit, it had its own before" bash "$VM" run M2
+[ "$(bash "$VM" next)" = ALL-DONE ] && ok "one repair closes both" || bad "F2a: next after one repair"
+touch loose; bash "$VM" run M1 >/dev/null; rm loose
+expect_rc 0 "a refused look at a finished mission can be repeated" bash "$VM" run M1
+printf '## M4 · leaves a file\ncovers: R3\n\n```done_when\ntouch left-over\n```\n\n## M5 · sees it\ncovers: R3\n\n```done_when\ntest ! -f left-over\n```\n' >> .voidforge/campaign/missions.md
+for i in M1 M2 M4 M5; do echo "$i $(bash "$VM" hash $i)"; done > .voidforge/campaign/approved   # test-only stand-in for a human
+git commit -q --allow-empty -m m4; bash "$VM" run M4 >/dev/null; rm left-over
+expect_rc 1 "a new mission still needs its own commit" bash "$VM" run M5
+git commit -q --allow-empty -m m5; expect_rc 0 "M5 passes at its own commit" bash "$VM" run M5
+git commit -q --allow-empty -m later
+out="$(bash "$VM" verify 2>&1)"; rc=$?; [ $rc = 2 ] && printf '%s' "$out" | grep -q 'the checks of M4 changed the tree, so M5 was not run: ?? left-over. Do not commit' && ok "verify stops when one mission's leftovers would reach the next" || bad "F3: leftovers" "$out"
+rm left-over; out="$(bash "$VM" verify)"; printf '%s' "$out" | grep -q '^M5 still holds 1/1' && ! printf '%s' "$out" | grep -q '^M4' && ok "verify goes on where it stopped" || bad "verify goes on" "$out"
+cp "$T/missions.keep" .voidforge/campaign/missions.md; { echo "M1 $(bash "$VM" hash M1)"; echo "M2 $(bash "$VM" hash M2)"; } > .voidforge/campaign/approved
 printf '## M3 · empty\ncovers: R3\n\n```done_when\n```\n' >> .voidforge/campaign/missions.md
 expect_rc 1 "a mission with zero checks cannot pass" bash "$VM" run M3
 
@@ -417,6 +512,159 @@ bash "$P/checks/git-sha.sh" . >/dev/null; r1=$?; bash "$P/checks/rsync-excludes.
 mkdir -p "$T/sd" && cd "$T/sd" && git init -q && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m 0
 : > "$(printf 'a\nb')"; : > "$(printf 'a\tb')"; : > 'a?b'
 [ "$(bash "$P/skills/review/scope.sh" HEAD | grep -cx '  a?b')" = 3 ] && ok "scope keeps a\\nb, a\\tb and a?b as three names" || bad "scope dedupe after cleaning" "$(bash "$P/skills/review/scope.sh" HEAD | cat -A 2>/dev/null || bash "$P/skills/review/scope.sh" HEAD)"
+echo "hard links and unreadable folders"
+EV=$'eval "export $(cat .env)"\n'
+risky() { mkdir -p "$1" && printf '%s' "$RS" > "$1/deploy.sh" && printf '%s' "$EV" > "$1/env.sh" && printf '%s\n' "$GR" > "$1/ref.js"; }
+three() { # three <dir> <folder>: exit codes of the three scans, and "named" if each has a FAIL line naming the folder
+  local c o r s="" k=0
+  for c in rsync-excludes env-eval git-sha; do
+    o="$(bash "$P/checks/$c.sh" --dir "$1" 2>/dev/null)"; r=$?; s="$s$r"
+    printf '%s\n' "$o" | grep '^FAIL' | grep -q "$2" && k=$((k+1)); done
+  [ $k = 3 ] && s="$s named"; echo "$s"; }
+for m in git plain; do
+  H="$T/hl-$m"; mkdir -p "$H/a/scripts"; risky "$H/a/node_modules"; ln "$H/a/node_modules"/* "$H/a/scripts/"
+  [ $m = git ] && git -C "$H/a" init -q && echo node_modules/ > "$H/a/.gitignore"
+  r="$(three "$H/a" scripts/)"
+  [ "$r" = "111 named" ] && ok "$m: a file hard-linked into a skipped and a scanned folder is scanned" || bad "$m: hard link in two folders ($r)"
+  mkdir -p "$H/b" && ln "$H/a/scripts"/* "$H/b/" && { [ $m = plain ] || git -C "$H/b" init -q; }
+  r="$(three "$H/b" .)"
+  [ "$r" = "111 named" ] && ok "$m: a hard link to a file outside the project is scanned" || bad "$m: hard link from outside ($r)"
+  # Folder modes: 000 closed; 444 names can be listed, files not opened. The risky files have a second name elsewhere.
+  for mode in 000 444; do
+    L="$H/l$mode"; mkdir -p "$L/locked" && echo 'echo hi' > "$L/ok.sh" && ln "$H/b"/*.* "$L/locked/" && { [ $m = plain ] || git -C "$L" init -q; }
+    chmod $mode "$L/locked"
+    if [ -x "$L/locked" ]; then ok "$m: unreadable folder $mode (skipped: running as root)"
+    else r="$(three "$L" locked)"
+      [ "$r" = "111 named" ] && ok "$m: hard links in an unreadable folder ($mode) fail all three scans, folder named" || bad "$m: unreadable folder $mode ($r)"; fi
+    chmod 700 "$L/locked"
+  done
+done
+L="$T/hl-git/tracked"; mkdir -p "$L" && cd "$L" && git init -q && git config user.email t@t && git config user.name t
+risky locked/in && echo 'echo hi' > ok.sh && echo 'echo hi' > gone.sh && git add . && git commit -qm a && rm gone.sh && chmod 000 locked
+if [ -x locked ]; then ok "tracked files in an unreadable folder (skipped: running as root)"
+else r="$(three . locked)"; [ "$r" = "111 named" ] && ok "tracked files in an unreadable folder fail all three scans" || bad "tracked files in an unreadable folder ($r)"; fi
+chmod 700 locked && git rm -rq --cached locked && rm -rf locked && git commit -qm b
+r="$(three . none)"; [ "$r" = 000 ] && ok "a tracked file that was deleted does not fail the scans" || bad "deleted tracked file ($r)"
+mkdir cache && echo cache/ > .gitignore && chmod 000 cache
+r="$(three . none)"; [ "$r" = 000 ] && ok "an unreadable folder that git ignores does not fail the scans" || bad "ignored unreadable folder ($r)"
+chmod 700 cache; mkdir -p "$T/xdg2/git" && chmod 000 "$T/xdg2/git"
+r="$(XDG_CONFIG_HOME="$T/xdg2" three . none)"; [ "$r" = 000 ] && ok "a harmless git warning does not fail the scans" || bad "harmless git warning ($r)"
+chmod 700 "$T/xdg2/git"; echo junk > .git/index
+r="$(three . index)"; [ "$r" = "111 named" ] && ok "a git listing that fails is a FAIL, not a skip" || bad "broken git index ($r)"
+echo "paths that do not exist"
+mkdir -p "$T/np" && cd "$T/np" && echo 'echo hi' > ok.sh && ln -s nowhere dangling.sh
+for c in rsync-excludes env-eval; do
+  o="$(bash "$P/checks/$c.sh" nofile.sh)"; r=$?
+  [ $r = 1 ] && [ "$o" = "$(printf 'FAIL  %-15s %s' $c "'nofile.sh' not found; not scanned")" ] && ok "$c: a named file that does not exist is a FAIL with its name" || bad "$c nofile.sh (rc=$r)" "$o"
+  o="$(bash "$P/checks/$c.sh" ok.sh dangling.sh "")"; r=$?
+  [ $r = 1 ] && [ "$(printf '%s\n' "$o" | grep -c '^FAIL.*not found')" = 2 ] && ! printf '%s' "$o" | grep -q PASS && ok "$c: one good file does not hide a dangling link or an empty name" || bad "$c mixed names (rc=$r)" "$o"
+  expect_rc 0 "$c: an existing file still passes" bash "$P/checks/$c.sh" ok.sh
+  expect_rc 2 "$c: no file named is still a skip" bash "$P/checks/$c.sh"
+done
+for c in rsync-excludes env-eval git-sha remote-creds; do
+  o="$(bash "$P/checks/$c.sh" --dir no/dir 2>&1)"; r=$?
+  [ $r = 1 ] && printf '%s' "$o" | grep -q "^FAIL.*'no/dir' not found" && ok "$c: a folder that does not exist is a FAIL with its name" || bad "$c --dir no/dir (rc=$r)" "$o"
+done
+expect_rc 1 "static fails on a folder that does not exist" bash "$P/bin/vf-check" static no/dir
+expect_rc 0 "static still passes an existing plain folder" bash "$P/bin/vf-check" static .
+echo "folders left out"
+left() { bash "$P/bin/vf-check" static "$1" 2>/dev/null | grep '^Not looked at'; }   # static prints it once, not per check
+W="$T/left"; mkdir -p "$W" && cd "$W" && git init -q g && cd g && git config user.email t@t && git config user.name t
+echo 'echo hi' > ok.sh && git add ok.sh && git commit -qm a
+[ -z "$(left .)" ] && ok "nothing left out: no extra line" || bad "extra line without a left-out folder" "$(left .)"
+printf 'node_modules/\ncache/\n*.log\n' > .gitignore && mkdir -p web/node_modules/x cache/in && : > web/node_modules/x/i.js && : > cache/in/f && : > a.log
+git init -q nested && echo 'echo hi' > nested/a.sh
+o="$(left .)"; [ "$o" = "Not looked at: cache/, nested/, web/node_modules/" ] && ok "git: ignored folders and a nested repo are named, once" || bad "git: left-out folders" "$o"
+for c in rsync-excludes env-eval git-sha; do
+  o="$(bash "$P/checks/$c.sh" --dir . 2>/dev/null)"; r=$?
+  [ $r = 0 ] && [ "$(printf '%s\n' "$o" | sed -n 1p | cut -c1-4)" = PASS ] && [ "$(printf '%s\n' "$o" | sed -n '2,$p')" = "Not looked at: cache/, nested/, web/node_modules/" ] && ok "$c alone: the line follows the result, exit code 0" || bad "$c alone: left-out line (rc=$r)" "$o"
+done
+o="$(bash "$P/checks/env-eval.sh" ok.sh)"; case "$o" in *"Not looked"*) bad "the line shows for a single named file" "$o" ;; *) ok "a single named file gets no such line" ;; esac
+chmod 000 cache; o="$(left .)"; chmod 700 cache
+[ "$o" = "Not looked at: cache/, nested/, web/node_modules/" ] && ok "git: an unreadable ignored folder is named too" || bad "git: unreadable ignored folder" "$o"
+o="$(left cache/in)"; [ "$o" = "Not looked at: ./" ] && ok "git: a scan started inside an ignored folder says so" || bad "git: inside an ignored folder" "$o"
+git init -q sub && (cd sub && git config user.email t@t && git config user.name t && git commit -q --allow-empty -m s) && git add sub 2>/dev/null
+mkdir -p "cache/node_modules" "z/$(printf 'q\nPASS\033[2K')/cache"
+o="$(left . | cat -v)"; [ "$o" = "Not looked at: cache/, nested/, sub/ and 2 more" ] && ok "git: a submodule is named; more than three folders end in a count" || bad "git: submodule or count" "$o"
+o="$(left z)"; [ "$o" = "Not looked at: q?PASS?[2K/cache/" ] && ok "git: control characters in a left-out name are cleaned" || bad "git: left-out name cleaning" "$o"
+cd "$W" && mkdir -p p/node_modules/a/node_modules p/s/node_modules && echo 'echo hi' > p/ok.sh && chmod 000 p/s/node_modules
+o="$(left p/)"; r="$(bash "$P/bin/vf-check" static p >/dev/null 2>&1; echo $?)"; chmod 700 p/s/node_modules
+[ "$o" = "Not looked at: node_modules/, s/node_modules/" ] && [ $r = 0 ] && ok "plain: node_modules is named, also when unreadable, exit code 0" || bad "plain: left-out folders (rc=$r)" "$o"
+printf '%s' "$RS" > p/deploy.sh; bash "$P/bin/vf-check" static p > out 2>/dev/null; r=$?
+[ $r = 1 ] && [ "$(tail -1 out)" = "Not looked at: node_modules/, s/node_modules/" ] && ok "a FAIL keeps exit code 1; the line comes last" || bad "left-out line after a FAIL (rc=$r)" "$(cat out)"
+echo "the wrong kind of path"
+mkdir -p "$T/kind/folder" && cd "$T/kind" && mkfifo pipe && echo 'echo hi' > ok.sh && ln -s ok.sh link.sh
+for c in rsync-excludes env-eval; do
+  for a in folder pipe; do o="$(bash "$P/checks/$c.sh" ok.sh $a)"; r=$?
+    [ $r = 1 ] && [ "$o" = "$(printf 'FAIL  %-15s %s' $c "'$a' is not a regular file; not scanned")" ] && ok "$c: a $a given as a file is a FAIL with its name" || bad "$c $a (rc=$r)" "$o"; done
+  expect_rc 0 "$c: a link to a file is a file" bash "$P/checks/$c.sh" link.sh
+done
+for c in rsync-excludes env-eval git-sha remote-creds; do
+  o="$(bash "$P/checks/$c.sh" --dir ok.sh 2>&1)"; r=$?
+  [ $r = 1 ] && printf '%s' "$o" | grep -q "^FAIL.*'ok.sh' is not a folder" && ok "$c: a file given as a folder is a FAIL with its name" || bad "$c --dir ok.sh (rc=$r)" "$o"
+done
+echo "a project path that is a symlink"
+mkdir -p "$T/pl" && cd "$T/pl" && risky real/in && mkdir -p real/node_modules && ln -s real current
+for a in current current/; do r="$(three $a in/)"
+  [ "$r" = "111 named" ] && ok "plain: all three scans read the project behind $a" || bad "plain: linked project path $a ($r)"; done
+[ "$(left current)" = "Not looked at: node_modules/" ] && ok "plain: left-out folders behind a linked project path are named" || bad "plain: left-out line behind a link" "$(left current)"
+git -C real init -q; r="$(three current in/)"; [ "$r" = "111 named" ] && ok "git: all three scans read the project behind a link" || bad "git: linked project path ($r)"
+echo "scripts that are symlinks"
+for m in plain git; do
+  K="$T/sl-$m"; mkdir -p "$K/p" && cd "$K" && risky sec/in && echo 'echo hi' > p/ok.sh && for f in deploy.sh env.sh ref.js; do ln -s ../sec/in/$f p/$f; done
+  [ $m = plain ] || { git -C p init -q && git -C p add .; }
+  r="$(three p ref.js)"; case "$r" in 111*) ok "$m: a script that is a symlink is scanned" ;; *) bad "$m: linked scripts ($r)" ;; esac
+  for lock in sec sec/in; do chmod 000 $lock   # the folder that holds the target, and one above it
+    if [ -x $lock ]; then ok "$m: linked scripts, target locked (skipped: running as root)"
+    else o="$(bash "$P/bin/vf-check" static p 2>&1)"; r=$?
+      [ $r = 1 ] && [ "$(printf '%s\n' "$o" | grep -cE '^FAIL  (rsync-excludes  p/deploy.sh is not |env-eval        p/env.sh is not |git-sha         ref.js listed but un)readable')" = 3 ] && ok "$m: a script that links into a locked folder ($lock) is a FAIL with its name" || bad "$m: link into locked $lock (rc=$r)" "$o"; fi
+    chmod 700 $lock; done
+  rm p/*.sh p/ref.js; ln -s ../way sec/hop; ln -s sec/in way; ln -s ../sec/hop/deploy.sh p/deploy.sh; chmod 000 sec/in; [ $m = plain ] || git -C p add -A
+  if [ -x sec/in ]; then ok "$m: chain of links (skipped: running as root)"
+  else expect_rc 1 "$m: a chain of links into a locked folder is followed" bash "$P/checks/rsync-excludes.sh" --dir p; fi
+  chmod 700 sec/in
+done
+mkdir -p "$T/sl-odd/t" && cd "$T/sl-odd" && echo 'echo hi' > ok.sh && ln -s loop.sh loop.sh && ln -s gone gone.sh && ln -s . t/again && ln -s t deploy && ln -s ok.sh fine.sh
+o="$(bash "$P/bin/vf-check" static . 2>/dev/null)"; r=$?
+[ $r = 0 ] && [ "$(printf '%s\n' "$o" | tail -1)" = "Not looked at: deploy, gone.sh, loop.sh" ] && ok "plain: script links that lead to no file are named; loops end" || bad "plain: odd links (rc=$r)" "$o"
+echo "which repository is asked"
+mkdir -p "$T/env" && cd "$T/env" && git init -q hook && git init -q other && git -C other remote add origin 'https://user:not-a-real-pw@fixture.invalid/x.git' && risky other/s
+hooked() { GIT_DIR="$T/env/hook/.git" GIT_WORK_TREE="$T/env/hook" GIT_INDEX_FILE="$T/env/hook/.git/index" GIT_PREFIX= "$@"; }
+o="$(hooked bash "$P/checks/remote-creds.sh" other)"; r=$?
+[ $r = 1 ] && ! printf '%s' "$o" | grep -q not-a-real && ok "remote-creds from a git hook reads the named repo, value hidden" || bad "remote-creds with GIT_DIR set (rc=$r)" "$o"
+r="$(hooked three other s/)"; [ "$r" = "111 named" ] && ok "the three scans from a git hook read the named repo" || bad "scans with GIT_DIR set ($r)"
+echo node_modules/ > other/.gitignore; mkdir other/node_modules; [ "$(hooked left other)" = "Not looked at: node_modules/" ] && ok "the left-out line from a git hook is about the named repo" || bad "left-out line with GIT_DIR set" "$(hooked left other)"
+broken() { # broken <name> <text git must be quoted with>
+  local o r; o="$(bash "$P/checks/remote-creds.sh" b/s 2>&1)"; r=$?
+  [ $r = 1 ] && printf '%s\n' "$o" | grep -q "^FAIL.*$2" && [ "$(printf '%s\n' "$o" | wc -l | tr -d ' ')" = 1 ] && ok "remote-creds: $1 is a FAIL with git's error" || bad "remote-creds: $1 (rc=$r)" "$o"; }
+git init -q b && mkdir b/s && cp b/.git/config cfg && echo '[broken' > b/.git/config && broken "a damaged .git/config" "bad config line 1"; cp cfg b/.git/config
+chmod 000 b/.git/config; if [ -r b/.git/config ]; then ok "unreadable .git/config (skipped: running as root)"; else broken "an unreadable .git/config" "ermission denied"; fi; chmod 600 b/.git/config
+chmod 000 b/.git; if [ -r b/.git ]; then ok "unreadable .git (skipped: running as root)"; else broken "an unreadable .git" "not a git repository"; fi; chmod 700 b/.git
+mv b/.git/HEAD h && broken "a .git without HEAD" "not a git repository"; mv h b/.git/HEAD
+expect_rc 0 "remote-creds: the repaired repo passes" bash "$P/checks/remote-creds.sh" b/s
+mkdir -p n/.git; expect_rc 2 "remote-creds: a plain folder, even with an empty .git, is still a skip" bash "$P/checks/remote-creds.sh" n
+echo "an unreadable folder whose whole content git ignores"
+mkdir -p "$T/ai" && cd "$T/ai" && git init -q && mkdir -p pg/in sub/pg && echo 'echo hi' > ok.sh && : > pg/f && : > sub/pg/f && chmod 000 pg
+if [ -x pg ]; then ok "ignored content (skipped: running as root)"; else
+  row() { # row <want: exit codes> <name> <root .gitignore> [sub/.gitignore]
+    local r l; printf "$3" > .gitignore; rm -f sub/.gitignore; [ -z "${4:-}" ] || printf "$4" > sub/.gitignore
+    r="$(three . pg)"; l="$(left .)"
+    case "$1$l" in 000*pg/*|111*) [ "${r%% *}" = "$1" ] && ok "$2" || bad "$2 ($r)" "$l" ;; *) bad "$2: not named ($r)" "$l" ;; esac; }
+  row 000 "pg/* : not a FAIL, named under Not looked at" 'pg/*\n'
+  row 000 "a ! rule above pg/* does not matter" '!keep.sh\npg/*\n'
+  row 000 "pg/** is read the same way" '/pg/**\n'
+  row 111 "a ! rule below pg/* may take a file back: FAIL" 'pg/*\n!pg/keep.sh\n'
+  row 111 "a last rule !pg/* takes everything back: FAIL" 'pg/*\n!pg/*\n'
+  row 111 "a rule for some names only: FAIL" 'pg/*.log\npg/v*\n'
+  row 111 "no rule: FAIL" '*.log\n'
+  chmod 700 pg; rm -r pg; chmod 000 sub/pg
+  row 000 "sub/pg/* from the root file" 'sub/pg/*\n'
+  row 000 "pg/* from the nearer file" '*.log\n' 'pg/*\n'
+  row 111 "a ! rule in a nearer .gitignore: FAIL" 'sub/pg/*\n' '!pg/keep.sh\n'
+  printf 'sub/pg/*\n' > .gitignore; rm -f sub/.gitignore; [ "$(left sub)" = "Not looked at: pg/" ] && expect_rc 0 "a scan started in a subfolder decides the same" bash "$P/bin/vf-check" static sub || bad "scan of a subfolder" "$(left sub)"
+  chmod 700 sub/pg; : > sub/pg/deploy.sh; git add -f sub/pg/deploy.sh; chmod 000 sub/pg
+  expect_rc 1 "a tracked file in such a folder is still a FAIL" bash "$P/checks/rsync-excludes.sh" --dir .
+fi; chmod -R u+rwx .
 cd "$R"
 
 echo "lint"

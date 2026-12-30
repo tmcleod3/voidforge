@@ -2,17 +2,16 @@
 # about: VF-07 — no eval/xargs-style .env loading that mangles '$' in secrets
 # usage: env-eval.sh [--dir DIR | FILE…]
 . "$(dirname "$0")/lib.sh"
-files=()
+files=(); bad=0; dir=""
 if [ "${1:-}" = "--dir" ]; then
-  while IFS= read -r -d '' f; do files+=("$f"); done < <(vf_scripts "${2:-.}")
+  dir="${2:-.}"; vf_list env-eval "$dir" || bad=1
 else
-  files=("$@")
+  for f in "$@"; do if vf_named env-eval "$f" file; then files+=("$f"); else bad=1; fi; done
 fi
-[ ${#files[@]} -gt 0 ] || { vf_skip env-eval "no files to scan"; exit 2; }
+[ ${#files[@]} -gt 0 ] || [ $bad = 1 ] || { vf_skip env-eval "no files to scan"; vf_left_out "$dir"; exit 2; }
 pat='eval[[:space:]]+"?export|eval[^#]*\.env|export[[:space:]]+\$\((cat|grep|sed)[^)]*\.env|xargs[^|]*<[[:space:]]*[^[:space:]]*\.env|\.env[^|]*\|[[:space:]]*xargs'
-bad=0
 for f in "${files[@]}"; do
-  [ -f "$f" ] || continue
+  [ -f "$f" ] || vf_blocked "$f" || continue
   fn="$(vf_clean "$f")"
   [ -r "$f" ] || { vf_fail env-eval "$fn is not readable; not scanned"; bad=1; continue; }
   hits="$(grep -nE -- "$pat" "$f" 2>/dev/null | grep -v 'vf-allow' || true)"
@@ -24,4 +23,5 @@ for f in "${files[@]}"; do
   bad=1
 done
 [ $bad -eq 0 ] && vf_pass env-eval "no eval-style .env loading"
+vf_left_out "$dir"
 exit $bad

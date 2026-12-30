@@ -13,7 +13,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Changed**: VF-38 names three look-alikes of a gate that never failed (the red run never started, the stub never reaches the bug, a failed scan reads as "nothing found") and asks to break a fix with several parts one part at a time.
 - **Changed**: review lenses ask more. Runtime: does a health check really query the database, does the alarm survive the fault it reports, and has the way back been tested with the old version on the new schema. UI states: double submit on a slow line, values shown once, "all is well" lines, loaders' error paths. Data: confirm-then-write.
 - **Fixed**: the example in VF-04 piped `find` into `head`, which hid a failed `find`; it now stops on that.
-- The corpus stays at its cap of 60 lessons; no hook, check or always-on text changed.
+- The corpus stays at its cap of 60 lessons; these notes change no hook, check or always-on text.
+
+### A passed mission has to hold at the end too
+
+- **Fixed**: `vf-mission` kept a mission at PASS for good. When a later commit removed what it had built, or its `done_when` was changed and approved again, `claims` still showed PASS and `next` said ALL-DONE. A PASS now counts only for the exam that passed, and `next` says `VERIFY` until every passed mission has been seen to hold at the current commit.
+- **Added**: `vf-mission verify` runs the checks of all passed missions on the current commit and reopens those that fail. `claims` names missions that passed only at an earlier commit. It stops when the checks of one mission leave files that the next would see. Ledgers from before keep their PASS lines.
+- **Fixed**: `run` for a mission that has passed the same exam before no longer asks for a commit of its own, so a second look at a finished mission can't turn it into a FAIL for good.
+
+### The lesson finder says when it could not look
+
+- **Fixed**: `/voidforge:lessons` answered "No lesson matches" when the shipped lessons were gone, moved or unreadable, the same words as for a term nobody wrote about. It now names what it did not search and exits 2 if nothing matched; a real miss still exits 0. It also reads folders with a space in their path and goes on after a byte that is no UTF-8.
+
+### Checks do not pass over folders they cannot read
+
+- **Fixed**: `vf-check static`, `rsync-excludes --dir` and `env-eval --dir` printed PASS when the project had a folder they could not open; in a git project `git-sha` did too, for untracked folders. Git and `find` report such a folder only on stderr, or (macOS `find`, a folder that can be listed but not entered) not at all. Each scan now prints a FAIL line that names the folder. A folder that git ignores and `node_modules` are still left out on purpose.
+- **Fixed**: when git cannot list the files at all (a damaged index, say), `rsync-excludes` and `env-eval` fail instead of skipping.
+- **Changed**: a file or folder named on the command line that does not exist is now a FAIL (exit 1) with its name, in `static`, `rsync-excludes`, `env-eval`, `git-sha` and `remote-creds`. A mistyped file used to give PASS and a mistyped folder a skip. A shell pattern that matches nothing reaches the check as such a name and fails too.
+- **Added**: when a scan of a folder leaves something out on purpose, one line after the result says so, for example `Not looked at: node_modules/, vendor/lib/ and 2 more`. It names git-ignored folders, nested git repos and submodules, and outside git `node_modules`, also when they cannot be read. What is scanned and the exit codes do not change; `static` prints the line once. Single ignored files are not named.
+- **Changed**: a folder, named pipe or other non-file given where a file is expected, and a file given where a folder is expected, is a FAIL with its name. The first used to be a PASS, the second a skip.
+- **Fixed**: outside git, a project path that is itself a symlink (`static current`) is followed. The scans read nothing behind it on macOS and exited 0.
+- **Fixed**: scripts that are symlinks. Outside git they were not scanned at all; now they are scanned when they lead to a file, and named under `Not looked at` when they do not. `git-sha` also reads tracked symlinks, which `git grep` passes over. A link into a folder that cannot be entered is a FAIL with its name, in git too. Links to folders are not followed.
+- **Fixed**: run from a git hook, the checks looked at the hook's own repository instead of the folder they were given, because git sets `GIT_DIR` and others there. They now drop the variables that `git rev-parse --local-env-vars` lists. That includes settings passed as `GIT_CONFIG_COUNT`; put a `safe.directory` for CI in git's global config instead.
+- **Fixed**: `remote-creds` said "is not a git repo" and `static` exited 0 when git could not use the repository (a damaged or unreadable `.git/config` or `.git`, a folder owned by someone else). That is now a FAIL with git's error.
+- **Fixed**: an unreadable folder that is ignored through its content (`pgdata/*`) is named under `Not looked at` and does not fail the scans, like one ignored as a folder. If a later or nearer `!` rule may take a file back, or the rule covers only some names, git cannot tell and the scans fail. Write the ignore line as `pgdata/` then: git never opens such a folder. The same line is needed when `pgdata/*` stands in `.git/info/exclude`, in the global excludes file, or in a `.gitignore` inside a folder with a non-ASCII name: there such a folder now fails the scans. A script whose link leads to a file that cannot be read fails too.
+- **Tests**: hard links are scanned under every name that is not left out, also when the other name is in a skipped folder or outside the project; this already worked. One row per fault fails on the code before its fix.
 
 ## [24.1.3] - 2026-12-24
 

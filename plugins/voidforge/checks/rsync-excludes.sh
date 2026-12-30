@@ -3,16 +3,16 @@
 # usage: rsync-excludes.sh [--dir DIR | FILE…]
 #   VF_RSYNC_REQUIRE="public/uploads data" also demands those paths appear in the excludes.
 . "$(dirname "$0")/lib.sh"
-files=()
+files=(); bad=0; dir=""
 if [ "${1:-}" = "--dir" ]; then
-  while IFS= read -r -d '' f; do files+=("$f"); done < <(vf_scripts "${2:-.}")
+  dir="${2:-.}"; vf_list rsync-excludes "$dir" || bad=1
 else
-  files=("$@")
+  for f in "$@"; do if vf_named rsync-excludes "$f" file; then files+=("$f"); else bad=1; fi; done
 fi
-[ ${#files[@]} -gt 0 ] || { vf_skip rsync-excludes "no files to scan"; exit 2; }
-bad=0; seen=0
+[ ${#files[@]} -gt 0 ] || [ $bad = 1 ] || { vf_skip rsync-excludes "no files to scan"; vf_left_out "$dir"; exit 2; }
+seen=0
 for f in "${files[@]}"; do
-  [ -f "$f" ] || continue
+  [ -f "$f" ] || vf_blocked "$f" || continue
   fn="$(vf_clean "$f")"
   [ -r "$f" ] || { vf_fail rsync-excludes "$fn is not readable; not scanned"; bad=1; continue; }
   while IFS= read -r l; do
@@ -33,4 +33,5 @@ for f in "${files[@]}"; do
   done < <(vf_join_lines "$f")
 done
 [ $bad -eq 0 ] && vf_pass rsync-excludes "$seen rsync --delete call(s), all with excludes"
+vf_left_out "$dir"
 exit $bad

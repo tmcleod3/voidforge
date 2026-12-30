@@ -14,4 +14,5 @@ Search the lesson corpus for the symptom or the thing being written, then apply 
    It searches the shipped corpus, your personal lessons (`~/.claude/rules/voidforge-personal-*.md`) and this project's `.claude/rules/`, and prints whole matching lessons, nearest tier first.
 2. For each lesson whose **Trigger** really matches the situation (read its **Not this** line), apply the **Fix** and then do the **Verify** step. If it names a **Check**, run it: `~/.voidforge/bin/vf-check <name> …`.
 3. Say which lesson IDs you applied, in one line, so the session record shows it.
-4. If nothing matches and the failure turns out to be new and reusable, suggest `/voidforge:debrief` at the end of the session. Do not invent a lesson mid-task.
+4. If it says **NOT SEARCHED**, name those folders to the user: a missing match proves nothing then.
+5. If nothing matches and the failure turns out to be new and reusable, suggest `/voidforge:debrief` at the end of the session. Do not invent a lesson mid-task.
