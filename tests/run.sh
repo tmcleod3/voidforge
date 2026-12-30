@@ -225,8 +225,29 @@ sed -i.bak 's/grep -q planet world/true/' .voidforge/campaign/missions.md && rm 
 expect_rc 1 "run refuses weakened done_when" bash "$VM" run M2
 sed -i.bak 's/^true$/grep -q planet world/' .voidforge/campaign/missions.md && rm .voidforge/campaign/missions.md.bak
 expect_rc 0 "M2 passes after restoring exam" bash "$VM" run M2
+[ "$(bash "$VM" next)" = VERIFY ] && ok "next asks to verify when M1 passed at an earlier commit" || bad "next before verify"
+out="$(bash "$VM" claims)"; printf '%s' "$out" | grep -q '^Passed at an earlier commit.*: M1\. Run' && ok "claims names the mission that passed earlier" || bad "claims earlier" "$out"
+expect_rc 0 "verify passes while both hold" bash "$VM" verify
 [ "$(bash "$VM" next)" = ALL-DONE ] && ok "next reports ALL-DONE" || bad "next"
+[ "$(bash "$VM" claims | grep -c '^Passed at')" = 0 ] && ok "claims has no such line after verify" || bad "claims after verify"
 out="$(bash "$VM" claims)"; printf '%s' "$out" | grep -Eq '^R1 .*PASS' && printf '%s' "$out" | grep -Eq '^R3 .*PASS' && ok "claims maps R1..R3" || bad "claims" "$out"
+git rm -q hello && git commit -qm "hello is gone"
+[ "$(bash "$VM" next)" = VERIFY ] && ok "a new commit asks to verify again" || bad "next after new commit"
+touch loose; expect_rc 2 "verify refuses a dirty tree" bash "$VM" verify; rm loose
+out="$(bash "$VM" verify)"; rc=$?; [ $rc = 1 ] && printf '%s' "$out" | grep -q '^M1 NO LONGER HOLDS 0/1' && printf '%s' "$out" | grep -q '^M2 still holds 2/2' && ok "verify names the mission a later commit undid" || bad "verify undone" "$out"
+[ "$(bash "$VM" next)" = M1 ] && ok "it is open again" || bad "next after failed verify"
+out="$(bash "$VM" claims)"; printf '%s' "$out" | grep -Eq '^R1 .*OPEN' && ok "claims shows it OPEN" || bad "claims after failed verify" "$out"
+git revert -n HEAD && git commit -qm "hello is back"
+expect_rc 0 "verify closes it again when it holds" bash "$VM" verify
+[ "$(bash "$VM" next)" = ALL-DONE ] && ok "ALL-DONE after the repair" || bad "next after repair"
+sed -i.bak 's/^test -f hello$/test -s hello/' .voidforge/campaign/missions.md && rm .voidforge/campaign/missions.md.bak
+{ echo "M1 $(bash "$VM" hash M1)"; echo "M2 $(bash "$VM" hash M2)"; } > .voidforge/campaign/approved   # test-only stand-in for a human
+[ "$(bash "$VM" next)" = M1 ] && ok "a changed exam, approved again, has to be passed again" || bad "next after new exam"
+echo hi > hello && git add -A && git commit -qm "hello has text"
+expect_rc 0 "M1 passes the new exam" bash "$VM" run M1
+sed -E 's/,"exam":"[^"]*"//' .voidforge/campaign/ledger.jsonl > "$T/old-ledger" && cp "$T/old-ledger" .voidforge/campaign/ledger.jsonl
+[ "$(bash "$VM" next)" = VERIFY ] && ok "a ledger from before keeps its PASS lines" || bad "old ledger"
+git commit -q --allow-empty -m "M2 may run here"
 printf '## M3 · empty\ncovers: R3\n\n```done_when\n```\n' >> .voidforge/campaign/missions.md
 expect_rc 1 "a mission with zero checks cannot pass" bash "$VM" run M3
 

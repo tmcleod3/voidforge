@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Fixed**: the example in VF-04 piped `find` into `head`, which hid a failed `find`; it now stops on that.
 - The corpus stays at its cap of 60 lessons; these notes change no hook, check or always-on text.
 
+### A passed mission has to hold at the end too
+
+- **Fixed**: `vf-mission` kept a mission at PASS for good. When a later commit removed what it had built, or its `done_when` was changed and approved again, `claims` still showed PASS and `next` said ALL-DONE. A PASS now counts only for the exam that passed, and `next` says `VERIFY` until every passed mission has been seen to hold at the current commit.
+- **Added**: `vf-mission verify` runs the checks of all passed missions on the current commit and reopens those that fail. `claims` names missions that passed only at an earlier commit. Ledgers from before keep their PASS lines and are asked to verify once.
+
 ### The lesson finder says when it could not look
 
 - **Fixed**: `/voidforge:lessons` answered "No lesson matches" when the shipped lessons were gone, moved or unreadable, the same words as for a term nobody wrote about. It now names what it did not search and exits 2 if nothing matched; a real miss still exits 0. It also reads folders with a space in their path and goes on after a byte that is no UTF-8.

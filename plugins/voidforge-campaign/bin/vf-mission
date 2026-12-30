@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # vf-mission — VoidForge campaign state. "Done" is something this script prints, not a claim.
-#   list | next | hash <M> | approve | start <M> | pause | run <M> | block <M> "<why>" | ack <M> | claims
+#   list | next | hash <M> | approve | start <M> | pause | run <M> | verify | block <M> "<why>" | ack <M> | claims
 # State: .voidforge/campaign/{PRD.md,missions.md,approved,ledger.jsonl,active,blocked}
 # approve and ack read from /dev/tty: a human in a real terminal, never the agent's shell.
 set -u
@@ -23,8 +23,31 @@ last() { [ -f "$L" ] && grep "\"mission\":\"$1\"" "$L" | tail -1; }
 status_of() {
   if [ -f "$B" ] && awk -F'\t' -v id="$1" '$1 == id && $2 == "acked" { f = 1 } END { exit !f }' "$B"; then echo BLOCKED-ACKED; return; fi
   if [ -f "$B" ] && awk -F'\t' -v id="$1" '$1 == id && $2 == "pending" { f = 1 } END { exit !f }' "$B"; then echo BLOCKED-PENDING; return; fi
-  case "$(last "$1")" in *'"result":"PASS"'*) echo PASS ;; *'"result":"FAIL"'*) echo FAIL ;; *) echo pending ;; esac
+  l="$(last "$1")"
+  case "$l" in
+    *'"result":"PASS"'*'"exam":"'*) case "$l" in *"\"exam\":\"$(hash_of "$1")\""*) echo PASS ;; *) echo pending ;; esac ;;   # another exam passed, not this one
+    *'"result":"PASS"'*) echo PASS ;; *'"result":"FAIL"'*) echo FAIL ;; *) echo pending ;;
+  esac
 }
+sha_in() { sed -E 's/.*"sha":"([^"]+)".*/\1/'; }
+head_of() { git rev-parse --short HEAD 2>/dev/null; }
+unproven() { # the PASS missions whose result was last seen at another commit than HEAD (a PASS is a fact about its commit)
+  h="$(head_of)"
+  [ -f "$L" ] && [ "$(grep '"result":"VERIFIED"' "$L" | tail -1 | sha_in)" = "$h" ] && return 0
+  for u in $(ids); do [ "$(status_of "$u")" = PASS ] && [ "$(last "$u" | sha_in)" != "$h" ] && echo "$u"; done
+  return 0
+}
+run_checks() { # run_checks <M> — every done_when line of the mission; sets n, pass, fails, log
+  n="$(block_of "$1" | grep -c .)"; pass=0; fails=""; i=0; log="$D/last-run-$1.log"; : > "$log"
+  while IFS= read -r c; do
+    i=$((i+1)); printf '\n$ %s\n' "$c" >> "$log"
+    if bash -c "$c" >> "$log" 2>&1 < /dev/null; then pass=$((pass+1)); else fails="$fails
+  - [$i] $c"; fi
+  done <<EOF
+$(block_of "$1")
+EOF
+}
+dirty_files() { git status --porcelain -- . ':(exclude).voidforge' 2>/dev/null | head -5; }
 tty_confirm() { # tty_confirm "<prompt>" — require a human at a terminal
   { exec 3</dev/tty; } 2>/dev/null || die "this step needs a human in a real terminal. Run it yourself: $VM $*"
   printf '%s [y/N] ' "$1" > /dev/tty; read -r ans <&3; exec 3<&-
@@ -40,7 +63,7 @@ case "$cmd" in
     done ;;
   next)
     for id in $(ids); do case "$(status_of "$id")" in PASS|BLOCKED-ACKED) ;; *) echo "$id"; exit 0 ;; esac; done
-    echo "ALL-DONE" ;;
+    if [ -n "$(unproven)" ]; then echo VERIFY; else echo "ALL-DONE"; fi ;;
   hash) [ -n "${1:-}" ] || die "usage: hash <M>"; hash_of "$1" ;;
   approve)
     for id in $(ids); do
@@ -70,26 +93,41 @@ case "$cmd" in
     ah="$(approved_hash "$id")"
     [ -n "$ah" ] || fail "0/$n" "done_when was never approved (human, in their own terminal: $VM approve)"
     [ "$ah" = "$(hash_of "$id")" ] || fail "0/$n" "done_when changed since approval; the exam cannot be edited by the builder (human, in their own terminal: $VM approve)"
-    dirty="$(git status --porcelain -- . ':(exclude).voidforge' 2>/dev/null | head -5)"
+    dirty="$(dirty_files)"
     [ -z "$dirty" ] || fail "0/$n" "uncommitted changes: one mission, one commit. Commit first:" "$(printf '%s' "$dirty" | tr '\n' ' ')"
     if [ -f "$L" ]; then
-      other="$(grep '"result":"PASS"' "$L" | grep "\"sha\":\"$head\"" | grep -v "\"mission\":\"$id\"" | tail -1 | sed -E 's/.*"mission":"([^"]+)".*/\1/')"
+      other="$(grep '"result":"PASS"' "$L" | grep -v '"by":"verify"' | grep "\"sha\":\"$head\"" | grep -v "\"mission\":\"$id\"" | tail -1 | sed -E 's/.*"mission":"([^"]+)".*/\1/')"
       [ -z "$other" ] || fail "0/$n" "HEAD $head already passed $other; commit this mission's own work"
     fi
-    pass=0; fails=""; i=0; log="$D/last-run-$id.log"; : > "$log"
-    while IFS= read -r c; do
-      i=$((i+1)); printf '\n$ %s\n' "$c" >> "$log"
-      if bash -c "$c" >> "$log" 2>&1 < /dev/null; then pass=$((pass+1)); else fails="$fails
-  - [$i] $c"; fi
-    done <<EOF
-$(block_of "$id")
-EOF
+    run_checks "$id"
     res=FAIL; [ "$pass" -eq "$n" ] && res=PASS
-    printf '{"ts":"%s","mission":"%s","result":"%s","passed":%d,"total":%d,"sha":"%s"}\n' "$(date -u +%FT%TZ)" "$id" "$res" "$pass" "$n" "$head" >> "$L"
+    printf '{"ts":"%s","mission":"%s","result":"%s","passed":%d,"total":%d,"sha":"%s","exam":"%s"}\n' "$(date -u +%FT%TZ)" "$id" "$res" "$pass" "$n" "$head" "$ah" >> "$L"
     echo "$id $res $pass/$n @ $head"
     if [ $res = FAIL ]; then printf 'failing:%s\n  (output: %s)\n' "$fails" "$log"; exit 1; fi
     [ -f "$D/active" ] && [ "$(cat "$D/active")" = "$id" ] && rm -f "$D/active"
     exit 0 ;;
+  verify) # run the checks of every passed mission again on HEAD: a later commit may have undone an earlier one
+    head="$(head_of)"; [ -n "$head" ] || die "not a git repo with commits"
+    dirty="$(dirty_files)"; [ -z "$dirty" ] || die "uncommitted changes, commit first: $(printf '%s' "$dirty" | tr '\n' ' ')"
+    bad=0; seen=0
+    for id in $(ids); do
+      again=0; case "$(status_of "$id") $(last "$id")" in "PASS "*) ;; "FAIL "*'"reason":"verify"'*) again=1 ;; *) continue ;; esac   # what an earlier verify reopened is tried again
+      ah="$(approved_hash "$id")"
+      [ -n "$ah" ] && [ "$ah" = "$(hash_of "$id")" ] || die "$id done_when is not approved (or changed). A human must run in their own terminal: $VM approve"
+      run_checks "$id"; seen=$((seen+1))
+      if [ "$n" -gt 0 ] && [ "$pass" -eq "$n" ]; then
+        echo "$id still holds $pass/$n @ $head"; [ $again -eq 1 ] || continue
+        printf '{"ts":"%s","mission":"%s","result":"PASS","passed":%d,"total":%d,"sha":"%s","exam":"%s","by":"verify"}\n' "$(date -u +%FT%TZ)" "$id" "$pass" "$n" "$head" "$ah" >> "$L"
+        [ -f "$D/active" ] && [ "$(cat "$D/active")" = "$id" ] && rm -f "$D/active"
+        continue
+      fi
+      bad=1; echo "$id NO LONGER HOLDS $pass/$n @ $head"; printf 'failing:%s\n  (output: %s)\n' "$fails" "$log"
+      printf '{"ts":"%s","mission":"%s","result":"FAIL","passed":%d,"total":%d,"sha":"%s","reason":"verify"}\n' "$(date -u +%FT%TZ)" "$id" "$pass" "$n" "$head" >> "$L"
+    done
+    [ "$seen" -gt 0 ] || die "no passed mission to verify"
+    [ $bad -eq 0 ] || { echo "Open again. Broken by a later commit: start it, repair it, commit, run it. Something only missing here (a server not running): put it right and verify again."; exit 1; }
+    printf '{"ts":"%s","result":"VERIFIED","missions":%d,"sha":"%s"}\n' "$(date -u +%FT%TZ)" "$seen" "$head" >> "$L"
+    echo "VERIFIED $seen passed missions @ $head" ;;
   block)
     id="${1:-}"; why="${2:-}"; [ -n "$id" ] && [ -n "$why" ] || die 'usage: block <M> "<why it cannot be done here>"'
     printf '%s\tpending\t%s\t%s\n' "$id" "$(date -u +%FT%TZ)" "$why" >> "$B"
@@ -113,6 +151,7 @@ EOF
       if [ -z "$ms" ]; then st="UNMAPPED"; else st=PASS
         for m in $ms; do s="$(status_of "$m")"; case "$s" in PASS) ;; BLOCKED-ACKED) [ $st = PASS ] && st=BLOCKED ;; *) st=OPEN ;; esac; done; fi
       printf '%-6s %-34s %-10s %s\n' "$r" "${ms:--}" "$st" "$text"
-    done ;;
+    done
+    old="$(unproven | tr '\n' ' ')"; [ -z "$old" ] || echo "Passed at an earlier commit, not seen to hold at $(head_of): ${old% }. Run: vf-mission verify" ;;
   *) sed -n '2,6p' "$0"; exit 2 ;;
 esac

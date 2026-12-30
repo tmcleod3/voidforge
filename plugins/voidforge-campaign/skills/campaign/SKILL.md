@@ -35,7 +35,7 @@ Use `VM="${CLAUDE_SKILL_DIR}/../../bin/vf-mission"`; run it as `bash "$VM" …`.
 
 ## Run (default, or `M<n>`)
 
-Loop until `bash "$VM" next` prints `ALL-DONE`:
+Loop until `bash "$VM" next` prints `ALL-DONE`. If it prints `VERIFY`, every mission has passed, but some at an earlier commit: run `bash "$VM" verify`, which runs their checks again on the current commit and reopens what no longer holds.
 
 1. `bash "$VM" start <M>`. From now on the Stop hook re-runs the checks whenever you try to stop.
 2. Build the mission within its `scope:`. Follow the lessons that load as you touch files. No stubs: if something can't be finished, it is not in the commit.
@@ -47,7 +47,7 @@ Keep going between missions. Post one-line status updates ("M3 PASS @ abc123; st
 
 ## Finish
 
-Run `bash "$VM" claims` and show the table. The campaign is complete only when every requirement is `PASS`, or `BLOCKED` with the user's acknowledgement. Prose does not count. List the BLOCKED requirements plainly as not built.
+Run `bash "$VM" claims` and show the table. The campaign is complete only when every requirement is `PASS`, or `BLOCKED` with the user's acknowledgement, and no line below the table says that a mission passed only at an earlier commit. Prose does not count. List the BLOCKED requirements plainly as not built.
 
 ## Status (`status`)
 
