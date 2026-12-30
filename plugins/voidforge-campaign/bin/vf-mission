@@ -33,9 +33,11 @@ sha_in() { sed -E 's/.*"sha":"([^"]+)".*/\1/'; }
 head_of() { git rev-parse --short HEAD 2>/dev/null; }
 unproven() { # the PASS missions whose result was last seen at another commit than HEAD (a PASS is a fact about its commit)
   h="$(head_of)"
-  [ -f "$L" ] && [ "$(grep '"result":"VERIFIED"' "$L" | tail -1 | sha_in)" = "$h" ] && return 0
   for u in $(ids); do [ "$(status_of "$u")" = PASS ] && [ "$(last "$u" | sha_in)" != "$h" ] && echo "$u"; done
   return 0
+}
+passed_once() { # did mission $1 ever pass this same exam? Lines from before the exam was recorded count
+  [ -f "$L" ] && grep "\"mission\":\"$1\"" "$L" | grep '"result":"PASS"' | awk -v e="\"exam\":\"$(hash_of "$1")\"" 'index($0, e) || !index($0, "\"exam\":") { f = 1 } END { exit !f }'
 }
 run_checks() { # run_checks <M> — every done_when line of the mission; sets n, pass, fails, log
   n="$(block_of "$1" | grep -c .)"; pass=0; fails=""; i=0; log="$D/last-run-$1.log"; : > "$log"
@@ -95,39 +97,42 @@ case "$cmd" in
     [ "$ah" = "$(hash_of "$id")" ] || fail "0/$n" "done_when changed since approval; the exam cannot be edited by the builder (human, in their own terminal: $VM approve)"
     dirty="$(dirty_files)"
     [ -z "$dirty" ] || fail "0/$n" "uncommitted changes: one mission, one commit. Commit first:" "$(printf '%s' "$dirty" | tr '\n' ' ')"
-    if [ -f "$L" ]; then
-      other="$(grep '"result":"PASS"' "$L" | grep -v '"by":"verify"' | grep "\"sha\":\"$head\"" | grep -v "\"mission\":\"$id\"" | tail -1 | sed -E 's/.*"mission":"([^"]+)".*/\1/')"
+    by=""
+    if passed_once "$id"; then by=',"by":"rerun"'   # it had its own commit when it first passed; this looks again
+    elif [ -f "$L" ]; then
+      other="$(grep '"result":"PASS"' "$L" | grep -v '"by":"' | grep "\"sha\":\"$head\"" | grep -v "\"mission\":\"$id\"" | tail -1 | sed -E 's/.*"mission":"([^"]+)".*/\1/')"
       [ -z "$other" ] || fail "0/$n" "HEAD $head already passed $other; commit this mission's own work"
     fi
     run_checks "$id"
     res=FAIL; [ "$pass" -eq "$n" ] && res=PASS
-    printf '{"ts":"%s","mission":"%s","result":"%s","passed":%d,"total":%d,"sha":"%s","exam":"%s"}\n' "$(date -u +%FT%TZ)" "$id" "$res" "$pass" "$n" "$head" "$ah" >> "$L"
+    printf '{"ts":"%s","mission":"%s","result":"%s","passed":%d,"total":%d,"sha":"%s","exam":"%s"%s}\n' "$(date -u +%FT%TZ)" "$id" "$res" "$pass" "$n" "$head" "$ah" "$by" >> "$L"
     echo "$id $res $pass/$n @ $head"
     if [ $res = FAIL ]; then printf 'failing:%s\n  (output: %s)\n' "$fails" "$log"; exit 1; fi
     [ -f "$D/active" ] && [ "$(cat "$D/active")" = "$id" ] && rm -f "$D/active"
     exit 0 ;;
-  verify) # run the checks of every passed mission again on HEAD: a later commit may have undone an earlier one
+  verify) # run the checks of every mission that has passed again on HEAD: a later commit may have undone an earlier one
     head="$(head_of)"; [ -n "$head" ] || die "not a git repo with commits"
     dirty="$(dirty_files)"; [ -z "$dirty" ] || die "uncommitted changes, commit first: $(printf '%s' "$dirty" | tr '\n' ' ')"
-    bad=0; seen=0
+    bad=0; seen=0; before=""
     for id in $(ids); do
-      again=0; case "$(status_of "$id") $(last "$id")" in "PASS "*) ;; "FAIL "*'"reason":"verify"'*) again=1 ;; *) continue ;; esac   # what an earlier verify reopened is tried again
+      st="$(status_of "$id")"; case "$st" in BLOCKED-*) continue ;; esac
+      passed_once "$id" || continue
+      seen=$((seen+1))
+      [ "$st" = PASS ] && [ "$(last "$id" | sha_in)" = "$head" ] && continue   # seen at this commit already
       ah="$(approved_hash "$id")"
       [ -n "$ah" ] && [ "$ah" = "$(hash_of "$id")" ] || die "$id done_when is not approved (or changed). A human must run in their own terminal: $VM approve"
-      run_checks "$id"; seen=$((seen+1))
-      if [ "$n" -gt 0 ] && [ "$pass" -eq "$n" ]; then
-        echo "$id still holds $pass/$n @ $head"; [ $again -eq 1 ] || continue
-        printf '{"ts":"%s","mission":"%s","result":"PASS","passed":%d,"total":%d,"sha":"%s","exam":"%s","by":"verify"}\n' "$(date -u +%FT%TZ)" "$id" "$pass" "$n" "$head" "$ah" >> "$L"
+      dirty="$(dirty_files)"   # one mission's leftovers must not decide another's result
+      [ -z "$dirty" ] || die "the checks of $before changed the tree, so $id was not run: $(printf '%s' "$dirty" | tr '\n' ' ')Ignore those files in git or remove them, then verify again."
+      run_checks "$id"; before="$id"; res=FAIL; [ "$n" -gt 0 ] && [ "$pass" -eq "$n" ] && res=PASS
+      printf '{"ts":"%s","mission":"%s","result":"%s","passed":%d,"total":%d,"sha":"%s","exam":"%s","by":"verify"}\n' "$(date -u +%FT%TZ)" "$id" "$res" "$pass" "$n" "$head" "$ah" >> "$L"
+      if [ $res = PASS ]; then
+        echo "$id still holds $pass/$n @ $head"
         [ -f "$D/active" ] && [ "$(cat "$D/active")" = "$id" ] && rm -f "$D/active"
-        continue
-      fi
-      bad=1; echo "$id NO LONGER HOLDS $pass/$n @ $head"; printf 'failing:%s\n  (output: %s)\n' "$fails" "$log"
-      printf '{"ts":"%s","mission":"%s","result":"FAIL","passed":%d,"total":%d,"sha":"%s","reason":"verify"}\n' "$(date -u +%FT%TZ)" "$id" "$pass" "$n" "$head" >> "$L"
+      else bad=1; echo "$id NO LONGER HOLDS $pass/$n @ $head"; printf 'failing:%s\n  (output: %s)\n' "$fails" "$log"; fi
     done
     [ "$seen" -gt 0 ] || die "no passed mission to verify"
-    [ $bad -eq 0 ] || { echo "Open again. Broken by a later commit: start it, repair it, commit, run it. Something only missing here (a server not running): put it right and verify again."; exit 1; }
-    printf '{"ts":"%s","result":"VERIFIED","missions":%d,"sha":"%s"}\n' "$(date -u +%FT%TZ)" "$seen" "$head" >> "$L"
-    echo "VERIFIED $seen passed missions @ $head" ;;
+    [ $bad -eq 0 ] || { echo "Open again. Undone by a later commit: start it, repair it, commit, run it. Something only missing here (a server not running): put it right and verify again."; exit 1; }
+    echo "VERIFIED $seen missions @ $head" ;;
   block)
     id="${1:-}"; why="${2:-}"; [ -n "$id" ] && [ -n "$why" ] || die 'usage: block <M> "<why it cannot be done here>"'
     printf '%s\tpending\t%s\t%s\n' "$id" "$(date -u +%FT%TZ)" "$why" >> "$B"

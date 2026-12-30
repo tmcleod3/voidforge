@@ -11,7 +11,7 @@ Use `VM="${CLAUDE_SKILL_DIR}/../../bin/vf-mission"`; run it as `bash "$VM" …`.
 
 ## Plan (no `.voidforge/campaign/missions.md` yet, or `plan`)
 
-1. Read `.voidforge/campaign/PRD.md`. If it is missing, stop and suggest `/voidforge-campaign:prd`. Read the repo's current state.
+1. Make sure git ignores `.voidforge/`: the ledger changes with every run, and committing it would make each result old at once. Read `.voidforge/campaign/PRD.md`. If it is missing, stop and suggest `/voidforge-campaign:prd`. Read the repo's current state.
 2. Write `.voidforge/campaign/missions.md`, with one section per mission:
 
    ````
@@ -35,7 +35,10 @@ Use `VM="${CLAUDE_SKILL_DIR}/../../bin/vf-mission"`; run it as `bash "$VM" …`.
 
 ## Run (default, or `M<n>`)
 
-Loop until `bash "$VM" next` prints `ALL-DONE`. If it prints `VERIFY`, every mission has passed, but some at an earlier commit: run `bash "$VM" verify`, which runs their checks again on the current commit and reopens what no longer holds.
+Loop until `bash "$VM" next` prints `ALL-DONE`. If it prints `VERIFY`, no mission is open, but some passed at an earlier commit. Start what their checks need (a server, a database), then run `bash "$VM" verify`: it runs those checks again on the current commit and reopens what no longer holds.
+- Only something missing on this machine: put it right and run `verify` again.
+- Undone by a later commit: repair it as in steps 1 to 3.
+- Reopened a second time because of another mission's work: the two exams contradict each other. Stop and ask the user which one should change.
 
 1. `bash "$VM" start <M>`. From now on the Stop hook re-runs the checks whenever you try to stop.
 2. Build the mission within its `scope:`. Follow the lessons that load as you touch files. No stubs: if something can't be finished, it is not in the commit.

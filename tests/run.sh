@@ -248,6 +248,28 @@ expect_rc 0 "M1 passes the new exam" bash "$VM" run M1
 sed -E 's/,"exam":"[^"]*"//' .voidforge/campaign/ledger.jsonl > "$T/old-ledger" && cp "$T/old-ledger" .voidforge/campaign/ledger.jsonl
 [ "$(bash "$VM" next)" = VERIFY ] && ok "a ledger from before keeps its PASS lines" || bad "old ledger"
 git commit -q --allow-empty -m "M2 may run here"
+expect_rc 0 "an old ledger can be verified" bash "$VM" verify
+cp .voidforge/campaign/missions.md "$T/missions.keep"
+git rm -q hello && git commit -qm "hello is gone again"
+sed -i.bak 's/^test -s hello$/true/' .voidforge/campaign/missions.md && rm .voidforge/campaign/missions.md.bak
+bash "$VM" verify >/dev/null; cp "$T/missions.keep" .voidforge/campaign/missions.md
+[ "$(bash "$VM" next)" = VERIFY ] && ok "a mission that verify left out is not ALL-DONE when its exam is back" || bad "F1: next after exam came back"
+git rm -q world && git commit -qm "both are gone"; bash "$VM" verify >/dev/null
+echo hi > hello; echo planet > world; git add -A && git commit -qm "one repair for both"
+expect_rc 0 "after one repair M1 passes" bash "$VM" run M1
+expect_rc 0 "and M2 passes at the same commit, it had its own before" bash "$VM" run M2
+[ "$(bash "$VM" next)" = ALL-DONE ] && ok "one repair closes both" || bad "F2a: next after one repair"
+touch loose; bash "$VM" run M1 >/dev/null; rm loose
+expect_rc 0 "a refused look at a finished mission can be repeated" bash "$VM" run M1
+printf '## M4 · leaves a file\ncovers: R3\n\n```done_when\ntouch left-over\n```\n\n## M5 · sees it\ncovers: R3\n\n```done_when\ntest ! -f left-over\n```\n' >> .voidforge/campaign/missions.md
+for i in M1 M2 M4 M5; do echo "$i $(bash "$VM" hash $i)"; done > .voidforge/campaign/approved   # test-only stand-in for a human
+git commit -q --allow-empty -m m4; bash "$VM" run M4 >/dev/null; rm left-over
+expect_rc 1 "a new mission still needs its own commit" bash "$VM" run M5
+git commit -q --allow-empty -m m5; expect_rc 0 "M5 passes at its own commit" bash "$VM" run M5
+git commit -q --allow-empty -m later
+out="$(bash "$VM" verify 2>&1)"; rc=$?; [ $rc = 2 ] && printf '%s' "$out" | grep -q 'the checks of M4 changed the tree, so M5 was not run: ?? left-over' && ok "verify stops when one mission's leftovers would reach the next" || bad "F3: leftovers" "$out"
+rm left-over; out="$(bash "$VM" verify)"; printf '%s' "$out" | grep -q '^M5 still holds 1/1' && ! printf '%s' "$out" | grep -q '^M4' && ok "verify goes on where it stopped" || bad "verify goes on" "$out"
+cp "$T/missions.keep" .voidforge/campaign/missions.md; { echo "M1 $(bash "$VM" hash M1)"; echo "M2 $(bash "$VM" hash M2)"; } > .voidforge/campaign/approved
 printf '## M3 · empty\ncovers: R3\n\n```done_when\n```\n' >> .voidforge/campaign/missions.md
 expect_rc 1 "a mission with zero checks cannot pass" bash "$VM" run M3
 
