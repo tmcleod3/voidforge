@@ -29,11 +29,13 @@ status_of() {
     *'"result":"PASS"'*) echo PASS ;; *'"result":"FAIL"'*) echo FAIL ;; *) echo pending ;;
   esac
 }
-sha_in() { sed -E 's/.*"sha":"([^"]+)".*/\1/'; }
 head_of() { git rev-parse --short HEAD 2>/dev/null; }
+seen_at() { # was mission $1 last seen at commit $2, with a recorded exam? A line from before exams were recorded can't say which one passed
+  case "$(last "$1")" in *"\"sha\":\"$2\",\"exam\":\""*) return 0 ;; *) return 1 ;; esac
+}
 unproven() { # the PASS missions whose result was last seen at another commit than HEAD (a PASS is a fact about its commit)
   h="$(head_of)"
-  for u in $(ids); do [ "$(status_of "$u")" = PASS ] && [ "$(last "$u" | sha_in)" != "$h" ] && echo "$u"; done
+  for u in $(ids); do [ "$(status_of "$u")" = PASS ] && ! seen_at "$u" "$h" && echo "$u"; done
   return 0
 }
 passed_once() { # did mission $1 ever pass this same exam? Lines from before the exam was recorded count
@@ -113,16 +115,16 @@ case "$cmd" in
   verify) # run the checks of every mission that has passed again on HEAD: a later commit may have undone an earlier one
     head="$(head_of)"; [ -n "$head" ] || die "not a git repo with commits"
     dirty="$(dirty_files)"; [ -z "$dirty" ] || die "uncommitted changes, commit first: $(printf '%s' "$dirty" | tr '\n' ' ')"
-    bad=0; seen=0; before=""
+    bad=0; ran=0; seen=0; before=""
     for id in $(ids); do
       st="$(status_of "$id")"; case "$st" in BLOCKED-*) continue ;; esac
       passed_once "$id" || continue
-      seen=$((seen+1))
-      [ "$st" = PASS ] && [ "$(last "$id" | sha_in)" = "$head" ] && continue   # seen at this commit already
+      [ "$st" = PASS ] && seen_at "$id" "$head" && { seen=$((seen+1)); continue; }
+      ran=$((ran+1))
       ah="$(approved_hash "$id")"
       [ -n "$ah" ] && [ "$ah" = "$(hash_of "$id")" ] || die "$id done_when is not approved (or changed). A human must run in their own terminal: $VM approve"
       dirty="$(dirty_files)"   # one mission's leftovers must not decide another's result
-      [ -z "$dirty" ] || die "the checks of $before changed the tree, so $id was not run: $(printf '%s' "$dirty" | tr '\n' ' ')Ignore those files in git or remove them, then verify again."
+      [ -z "$dirty" ] || die "the checks of $before changed the tree, so $id was not run: $(printf '%s' "$dirty" | tr '\n' ' '). Do not commit them: restore a tracked file (git checkout -- <file>), ignore or remove a new one, then verify again."
       run_checks "$id"; before="$id"; res=FAIL; [ "$n" -gt 0 ] && [ "$pass" -eq "$n" ] && res=PASS
       printf '{"ts":"%s","mission":"%s","result":"%s","passed":%d,"total":%d,"sha":"%s","exam":"%s","by":"verify"}\n' "$(date -u +%FT%TZ)" "$id" "$res" "$pass" "$n" "$head" "$ah" >> "$L"
       if [ $res = PASS ]; then
@@ -130,9 +132,9 @@ case "$cmd" in
         [ -f "$D/active" ] && [ "$(cat "$D/active")" = "$id" ] && rm -f "$D/active"
       else bad=1; echo "$id NO LONGER HOLDS $pass/$n @ $head"; printf 'failing:%s\n  (output: %s)\n' "$fails" "$log"; fi
     done
-    [ "$seen" -gt 0 ] || die "no passed mission to verify"
+    [ $((ran+seen)) -gt 0 ] || die "no passed mission to verify"
     [ $bad -eq 0 ] || { echo "Open again. Undone by a later commit: start it, repair it, commit, run it. Something only missing here (a server not running): put it right and verify again."; exit 1; }
-    echo "VERIFIED $seen missions @ $head" ;;
+    echo "VERIFIED $((ran+seen)) missions @ $head ($ran run now, $seen seen at this commit before)" ;;
   block)
     id="${1:-}"; why="${2:-}"; [ -n "$id" ] && [ -n "$why" ] || die 'usage: block <M> "<why it cannot be done here>"'
     printf '%s\tpending\t%s\t%s\n' "$id" "$(date -u +%FT%TZ)" "$why" >> "$B"

@@ -249,6 +249,15 @@ sed -E 's/,"exam":"[^"]*"//' .voidforge/campaign/ledger.jsonl > "$T/old-ledger" 
 [ "$(bash "$VM" next)" = VERIFY ] && ok "a ledger from before keeps its PASS lines" || bad "old ledger"
 git commit -q --allow-empty -m "M2 may run here"
 expect_rc 0 "an old ledger can be verified" bash "$VM" verify
+sed -E 's/,"exam":"[^"]*"//' .voidforge/campaign/ledger.jsonl > "$T/old-ledger" && cp "$T/old-ledger" .voidforge/campaign/ledger.jsonl
+sed -i.bak 's/^test -f world$/test -f never-there/' .voidforge/campaign/missions.md && rm .voidforge/campaign/missions.md.bak
+[ "$(bash "$VM" next)" = VERIFY ] && ok "an old line at this commit does not count for a changed exam" || bad "F4: next with an old line"
+expect_rc 2 "verify refuses the exam nobody approved" bash "$VM" verify
+{ echo "M1 $(bash "$VM" hash M1)"; echo "M2 $(bash "$VM" hash M2)"; } > .voidforge/campaign/approved
+out="$(bash "$VM" verify)"; rc=$?; [ $rc = 1 ] && printf '%s' "$out" | grep -q '^M2 NO LONGER HOLDS 1/2' && ok "and runs it once approved" || bad "F4: verify with an old line" "$out"
+sed -i.bak 's/^test -f never-there$/test -f world/' .voidforge/campaign/missions.md && rm .voidforge/campaign/missions.md.bak
+{ echo "M1 $(bash "$VM" hash M1)"; echo "M2 $(bash "$VM" hash M2)"; } > .voidforge/campaign/approved
+out="$(bash "$VM" verify)"; printf '%s' "$out" | grep -Eq '^VERIFIED 2 missions @ [0-9a-f]+ \(1 run now, 1 seen at this commit before\)$' && ok "verify says what it ran and what it had seen" || bad "verify counts" "$out"
 cp .voidforge/campaign/missions.md "$T/missions.keep"
 git rm -q hello && git commit -qm "hello is gone again"
 sed -i.bak 's/^test -s hello$/true/' .voidforge/campaign/missions.md && rm .voidforge/campaign/missions.md.bak
@@ -267,7 +276,7 @@ git commit -q --allow-empty -m m4; bash "$VM" run M4 >/dev/null; rm left-over
 expect_rc 1 "a new mission still needs its own commit" bash "$VM" run M5
 git commit -q --allow-empty -m m5; expect_rc 0 "M5 passes at its own commit" bash "$VM" run M5
 git commit -q --allow-empty -m later
-out="$(bash "$VM" verify 2>&1)"; rc=$?; [ $rc = 2 ] && printf '%s' "$out" | grep -q 'the checks of M4 changed the tree, so M5 was not run: ?? left-over' && ok "verify stops when one mission's leftovers would reach the next" || bad "F3: leftovers" "$out"
+out="$(bash "$VM" verify 2>&1)"; rc=$?; [ $rc = 2 ] && printf '%s' "$out" | grep -q 'the checks of M4 changed the tree, so M5 was not run: ?? left-over. Do not commit' && ok "verify stops when one mission's leftovers would reach the next" || bad "F3: leftovers" "$out"
 rm left-over; out="$(bash "$VM" verify)"; printf '%s' "$out" | grep -q '^M5 still holds 1/1' && ! printf '%s' "$out" | grep -q '^M4' && ok "verify goes on where it stopped" || bad "verify goes on" "$out"
 cp "$T/missions.keep" .voidforge/campaign/missions.md; { echo "M1 $(bash "$VM" hash M1)"; echo "M2 $(bash "$VM" hash M2)"; } > .voidforge/campaign/approved
 printf '## M3 · empty\ncovers: R3\n\n```done_when\n```\n' >> .voidforge/campaign/missions.md

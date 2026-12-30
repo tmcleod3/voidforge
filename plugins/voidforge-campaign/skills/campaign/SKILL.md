@@ -11,7 +11,7 @@ Use `VM="${CLAUDE_SKILL_DIR}/../../bin/vf-mission"`; run it as `bash "$VM" …`.
 
 ## Plan (no `.voidforge/campaign/missions.md` yet, or `plan`)
 
-1. Make sure git ignores `.voidforge/`: the ledger changes with every run, and committing it would make each result old at once. Read `.voidforge/campaign/PRD.md`. If it is missing, stop and suggest `/voidforge-campaign:prd`. Read the repo's current state.
+1. Make sure git ignores `.voidforge/campaign/ledger.jsonl` and the other run files there (`active`, `stop-blocks`, `last-run-*.log`): they change with every run, and committing them would make each result old at once. Read `.voidforge/campaign/PRD.md`. If it is missing, stop and suggest `/voidforge-campaign:prd`. Read the repo's current state.
 2. Write `.voidforge/campaign/missions.md`, with one section per mission:
 
    ````
@@ -27,7 +27,7 @@ Use `VM="${CLAUDE_SKILL_DIR}/../../bin/vf-mission"`; run it as `bash "$VM" …`.
    ````
 
    Rules for planning:
-   - Each `done_when` line is a shell command that exits 0 only when the thing really works, and is runnable from the repo root without a human. Prefer tests and requests over `grep`, and never write a check that cannot fail (VF-38).
+   - Each `done_when` line is a shell command that exits 0 only when the thing really works, and is runnable from the repo root without a human. Prefer tests and requests over `grep`, and never write a check that cannot fail (VF-38). A check must not change tracked files, nor depend on files that another mission's check leaves behind.
    - Split clusters at plan time: anything spanning 4+ components or migration steps becomes M3a, M3b and so on.
    - Order missions by dependency, with the critical path first.
    - Every `[R<n>]` appears in some mission's `covers:` line. Run `bash "$VM" claims` and confirm there is no `UNMAPPED`.
