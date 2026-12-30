@@ -114,7 +114,7 @@ case "$cmd" in
     exit 0 ;;
   verify) # run the checks of every mission that has passed again on HEAD: a later commit may have undone an earlier one
     head="$(head_of)"; [ -n "$head" ] || die "not a git repo with commits"
-    dirty="$(dirty_files)"; [ -z "$dirty" ] || die "uncommitted changes, commit first: $(printf '%s' "$dirty" | tr '\n' ' ')"
+    dirty="$(dirty_files)"; [ -z "$dirty" ] || die "uncommitted changes, commit them, or restore what a check changed: $(printf '%s' "$dirty" | tr '\n' ' ')"
     bad=0; ran=0; seen=0; before=""
     for id in $(ids); do
       st="$(status_of "$id")"; case "$st" in BLOCKED-*) continue ;; esac

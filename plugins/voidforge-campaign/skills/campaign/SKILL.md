@@ -11,7 +11,7 @@ Use `VM="${CLAUDE_SKILL_DIR}/../../bin/vf-mission"`; run it as `bash "$VM" …`.
 
 ## Plan (no `.voidforge/campaign/missions.md` yet, or `plan`)
 
-1. Make sure git ignores `.voidforge/campaign/ledger.jsonl` and the other run files there (`active`, `stop-blocks`, `last-run-*.log`): they change with every run, and committing them would make each result old at once. Read `.voidforge/campaign/PRD.md`. If it is missing, stop and suggest `/voidforge-campaign:prd`. Read the repo's current state.
+1. Make sure git ignores these files in `.voidforge/campaign/`: `ledger.jsonl`, `active`, `stop-blocks` and `last-run-*.log`, because they change with every run and committing them would make each result old at once, and `approved`, because a `git revert` could bring back an older, weaker approval unseen. Ignore `.voidforge/ux/` and `.voidforge/review/` too. If one is tracked already, `git rm --cached` it. So results and approvals belong to this working copy: a fresh clone is approved and run again. Read `.voidforge/campaign/PRD.md`. If it is missing, stop and suggest `/voidforge-campaign:prd`. Read the repo's current state.
 2. Write `.voidforge/campaign/missions.md`, with one section per mission:
 
    ````
